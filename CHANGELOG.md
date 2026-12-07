@@ -11,6 +11,7 @@ _Changes in the next release_
 ### Changed
 - Update GitHub Actions.
 - Update contribution guidelines.
+- New WebSocket client for the Home Assistant connection ([#137](https://github.com/unfoldedcircle/integration-home-assistant/pull/137)).
 
 ---
 
