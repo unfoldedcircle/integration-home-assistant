@@ -58,7 +58,7 @@ tokio = { version = "1", features = ["macros"] }
 prost = "0.14"
 
 # see mdns-sd patch at the end of this file
-mdns-sd = { version = "0.21.7", optional = true }
+mdns-sd = { version = "0.22.1", optional = true }
 if-addrs = "0.15"
 hostname = "0.4"
 zeroconf = { version = "0.18", optional = true }
@@ -93,10 +93,10 @@ hound = { version = "3.5", optional = true }
 [build-dependencies]
 # Warning: git2 feature causes a stack smashing error in cross-compilation, even with 16MB stack!
 # Solved with a custom git callout in build.rs
-built = { version = "0.8", features = ["chrono", "semver", "cargo-lock"] }
+built = { version = "0.9", features = ["semver", "cargo-lock"] }
 
 [dev-dependencies]
-rstest = "0.28"
+rstest = "0.29"
 # connection tests against a local fake Home Assistant WebSocket server
 tokio = { version = "1", features = ["macros", "net", "sync", "time"] }
-tokio-tungstenite = "0.28"
+tokio-tungstenite = "0.30"
