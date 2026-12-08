@@ -38,9 +38,18 @@ impl Handler<BrowseMedia> for HomeAssistantClient {
     type Result = ResponseFuture<Result<BrowseMediaResponseMsgData, ServiceError>>;
 
     fn handle(&mut self, msg: BrowseMedia, ctx: &mut Self::Context) -> Self::Result {
-        let msg = msg.0;
+        let mut msg = msg.0;
         let id = self.new_msg_id();
         let (tx, rx) = oneshot::channel();
+
+        // If media_id and media_type are both null: browse root
+        // Otherwise: both fields must be set
+        // https://github.com/home-assistant/core/blob/2026.12.1/homeassistant/components/media_player/__init__.py#L339-L412
+        if msg.media_id.is_none() && msg.media_type.is_some() {
+            msg.media_id = Some("".to_string());
+        } else if msg.media_id.is_some() && msg.media_type.is_none() {
+            msg.media_type = Some("".into());
+        }
 
         // https://developers.home-assistant.io/docs/core/entity/media-player/#browse-media
         let req = HaBrowseMediaMsg {
