@@ -934,8 +934,10 @@ pub fn set_album_art_proxy(server: &Url, image: &str) -> Option<String> {
             server.host_str().unwrap_or_default(),
             server.port_or_known_default().unwrap_or_default(),
         ))
+    } else if image.is_empty() {
+        None
     } else {
-        error!("Unexpected album art format: {image}");
+        error!("Unexpected album art format: '{image}'");
         None
     }
 }

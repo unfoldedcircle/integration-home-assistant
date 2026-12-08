@@ -23,21 +23,33 @@ use url::Url;
 /// Maximum time to wait for a browse or search response from Home Assistant.
 const MEDIA_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-static FILTERED_MEDIA_CONTENT_ID: [&str; 5] = [
+// filter out all known non-music sources
+static FILTERED_MEDIA_CONTENT_ID: [&str; 7] = [
     "media-source://camera",
     "media-source://image",
     "media-source://image_upload",
     "media-source://synology_dsm", // Synology Photos
     "media-source://tts",
+    "media-source://ai_task", // AI generated images
+    "media-source://shelly",
 ];
 
 impl Handler<BrowseMedia> for HomeAssistantClient {
     type Result = ResponseFuture<Result<BrowseMediaResponseMsgData, ServiceError>>;
 
     fn handle(&mut self, msg: BrowseMedia, ctx: &mut Self::Context) -> Self::Result {
-        let msg = msg.0;
+        let mut msg = msg.0;
         let id = self.new_msg_id();
         let (tx, rx) = oneshot::channel();
+
+        // If media_id and media_type are both null: browse root
+        // Otherwise: both fields must be set
+        // https://github.com/home-assistant/core/blob/2026.12.1/homeassistant/components/media_player/__init__.py#L339-L412
+        if msg.media_id.is_none() && msg.media_type.is_some() {
+            msg.media_id = Some("".to_string());
+        } else if msg.media_id.is_some() && msg.media_type.is_none() {
+            msg.media_type = Some("".into());
+        }
 
         // https://developers.home-assistant.io/docs/core/entity/media-player/#browse-media
         let req = HaBrowseMediaMsg {
@@ -67,15 +79,36 @@ impl Handler<SearchMedia> for HomeAssistantClient {
     type Result = ResponseFuture<Result<SearchMediaResponseMsgData, ServiceError>>;
 
     fn handle(&mut self, msg: SearchMedia, ctx: &mut Self::Context) -> Self::Result {
-        let msg = msg.0;
+        let mut msg = msg.0;
         let id = self.new_msg_id();
         let (tx, rx) = oneshot::channel();
+
+        // media_content_type and media_content_id must be provided together
+        // https://github.com/home-assistant/core/blob/2026.12.1/homeassistant/components/media_player/__init__.py#L415-L482
+        if msg.media_id.is_none() && msg.media_type.is_some() {
+            msg.media_id = Some("".to_string());
+        } else if msg.media_id.is_some() && msg.media_type.is_none() {
+            msg.media_type = Some("".into());
+        }
+
+        // Good thing HA is open source, another undocumented quirk about using different search commands:
+        // a global media source must be searched with "media_source/search_media"!
+        let (msg_type, entity_id) = if msg
+            .media_id
+            .as_ref()
+            .map_or_default(|m| m.starts_with("media-source://"))
+        {
+            msg.media_type = None;
+            ("media_source/search_media".to_string(), None)
+        } else {
+            ("media_player/search_media".to_string(), Some(msg.entity_id))
+        };
 
         // https://developers.home-assistant.io/docs/core/entity/media-player/#search-media
         let req = HaSearchMediaMsg {
             id,
-            msg_type: "media_player/search_media".to_string(),
-            entity_id: msg.entity_id,
+            msg_type,
+            entity_id,
             search_query: msg.query,
             media_content_id: msg.media_id,
             media_content_type: msg.media_type.map(|v| v.as_str().to_string()),

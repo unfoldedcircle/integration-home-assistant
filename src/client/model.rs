@@ -393,9 +393,11 @@ pub struct HaBrowseMediaResponse {
 #[derive(Debug, Serialize)]
 pub(super) struct HaSearchMediaMsg {
     pub id: u32,
+    /// Search request: "media_player/search_media" | "media_source/search_media"
     #[serde(rename = "type")]
     pub msg_type: String,
-    pub entity_id: String,
+    /// Required for "media_player/search_media", optional for "media_source/search_media"
+    pub entity_id: Option<String>,
     pub search_query: String,
     pub media_content_id: Option<String>,
     pub media_content_type: Option<String>,
@@ -455,7 +457,13 @@ impl From<HaBrowseMediaResult> for BrowseMediaItem {
             can_browse: if m.can_expand { Some(true) } else { None },
             can_play: if m.can_play { Some(true) } else { None },
             can_search: if m.can_search { Some(true) } else { None },
-            thumbnail: m.thumbnail,
+            thumbnail: if let Some(t) = &m.thumbnail
+                && t.is_empty()
+            {
+                None
+            } else {
+                m.thumbnail
+            },
             duration: None,
             items: None,
         }
