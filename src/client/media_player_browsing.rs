@@ -79,15 +79,36 @@ impl Handler<SearchMedia> for HomeAssistantClient {
     type Result = ResponseFuture<Result<SearchMediaResponseMsgData, ServiceError>>;
 
     fn handle(&mut self, msg: SearchMedia, ctx: &mut Self::Context) -> Self::Result {
-        let msg = msg.0;
+        let mut msg = msg.0;
         let id = self.new_msg_id();
         let (tx, rx) = oneshot::channel();
+
+        // media_content_type and media_content_id must be provided together
+        // https://github.com/home-assistant/core/blob/2026.12.1/homeassistant/components/media_player/__init__.py#L415-L482
+        if msg.media_id.is_none() && msg.media_type.is_some() {
+            msg.media_id = Some("".to_string());
+        } else if msg.media_id.is_some() && msg.media_type.is_none() {
+            msg.media_type = Some("".into());
+        }
+
+        // Good thing HA is open source, another undocumented quirk about using different search commands:
+        // a global media source must be searched with "media_source/search_media"!
+        let (msg_type, entity_id) = if msg
+            .media_id
+            .as_ref()
+            .map_or_default(|m| m.starts_with("media-source://"))
+        {
+            msg.media_type = None;
+            ("media_source/search_media".to_string(), None)
+        } else {
+            ("media_player/search_media".to_string(), Some(msg.entity_id))
+        };
 
         // https://developers.home-assistant.io/docs/core/entity/media-player/#search-media
         let req = HaSearchMediaMsg {
             id,
-            msg_type: "media_player/search_media".to_string(),
-            entity_id: msg.entity_id,
+            msg_type,
+            entity_id,
             search_query: msg.query,
             media_content_id: msg.media_id,
             media_content_type: msg.media_type.map(|v| v.as_str().to_string()),
