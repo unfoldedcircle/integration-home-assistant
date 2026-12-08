@@ -455,7 +455,13 @@ impl From<HaBrowseMediaResult> for BrowseMediaItem {
             can_browse: if m.can_expand { Some(true) } else { None },
             can_play: if m.can_play { Some(true) } else { None },
             can_search: if m.can_search { Some(true) } else { None },
-            thumbnail: m.thumbnail,
+            thumbnail: if let Some(t) = &m.thumbnail
+                && t.is_empty()
+            {
+                None
+            } else {
+                m.thumbnail
+            },
             duration: None,
             items: None,
         }
