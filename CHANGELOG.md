@@ -8,12 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _Changes in the next release_
 
-### Changed
-- Update GitHub Actions.
-- Update contribution guidelines.
-- New WebSocket client for the Home Assistant connection ([#137](https://github.com/unfoldedcircle/integration-home-assistant/pull/137)).
-
 ---
+
+## v0.20.0 - 2026-12-08
+### Fixed
+- Media browsing and global media search  ([#139](https://github.com/unfoldedcircle/integration-home-assistant/pull/139)).
+  - Media search works now for global media sources like Home Assistant radio stations and own media files.
+  - Ensure that the media id and type are always set for media browsing ([#138](https://github.com/unfoldedcircle/integration-home-assistant/issues/138)).
+  - Filter additional non-music sources for media browsing.
+  - Filter empty media thumbnail URLs to avoid potential UI errors.
+
+### Changed
+- New WebSocket client implementation for the Home Assistant connection ([#137](https://github.com/unfoldedcircle/integration-home-assistant/pull/137)).
+- Update dependencies and GitHub Actions.
+- Update contribution guidelines.
 
 ## v0.19.2 - 2026-11-22
 ### Fixed
