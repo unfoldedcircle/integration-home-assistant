@@ -23,12 +23,15 @@ use url::Url;
 /// Maximum time to wait for a browse or search response from Home Assistant.
 const MEDIA_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-static FILTERED_MEDIA_CONTENT_ID: [&str; 5] = [
+// filter out all known non-music sources
+static FILTERED_MEDIA_CONTENT_ID: [&str; 7] = [
     "media-source://camera",
     "media-source://image",
     "media-source://image_upload",
     "media-source://synology_dsm", // Synology Photos
     "media-source://tts",
+    "media-source://ai_task", // AI generated images
+    "media-source://shelly",
 ];
 
 impl Handler<BrowseMedia> for HomeAssistantClient {
