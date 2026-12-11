@@ -252,7 +252,7 @@ dependencies = [
 [[package]]
 name = "actix-ws-client"
 version = "0.3.0"
-source = "git+https://github.com/unfoldedcircle/actix-ws-client?tag=v0.3.0#f75c77d223461b6e3d4b4919aaafff3d6c426a9a"
+source = "git+https://github.com/unfoldedcircle/ucr-ws-client?tag=v0.3.0#f75c77d223461b6e3d4b4919aaafff3d6c426a9a"
 dependencies = [
  "actix",
  "bytes",
