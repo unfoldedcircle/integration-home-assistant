@@ -1674,15 +1674,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "itertools"
-version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc"
-dependencies = [
- "either",
-]
-
-[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2203,7 +2194,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.15.0",
+ "itertools 0.12.1",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -3141,8 +3132,8 @@ dependencies = [
 
 [[package]]
 name = "uc_api"
-version = "0.21.2"
-source = "git+https://github.com/unfoldedcircle/api-model-rs?tag=v0.21.2#457b6bbf5324648377d545b6ee6bbae23661f749"
+version = "0.23.0"
+source = "git+https://github.com/unfoldedcircle/api-model-rs?tag=v0.23.0#111355f5851a24a35cbf2345fe0efc88af18b49f"
 dependencies = [
  "chrono",
  "once_cell",
