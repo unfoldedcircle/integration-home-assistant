@@ -34,6 +34,7 @@ use ws_handler::WsBridge;
 
 mod actor;
 pub mod assist;
+mod clock;
 mod close_handler;
 mod entity;
 mod entity_registry;
@@ -43,6 +44,7 @@ mod get_states;
 mod media_player_browsing;
 mod media_player_queue;
 pub mod messages;
+pub use clock::{HaClock, SharedHaClock};
 pub mod model;
 mod service;
 mod set_remote_id;
@@ -98,6 +100,9 @@ pub struct HomeAssistantClient {
     sensor_translations: translations::SensorTranslations,
     /// HA language code of the sensor state translations: the language of the Remote.
     language: String,
+    /// Clock difference to the Home Assistant server, shared with the clients before and after
+    /// this one.
+    ha_clock: SharedHaClock,
     /// WebSocket client actor. Owns the connection: connects, reconnects with backoff and sends
     /// the keep-alive ping frames if enabled.
     ws: Addr<GenericWebSocketClient<WsBridge>>,
@@ -149,6 +154,7 @@ impl HomeAssistantClient {
         controller_actor: Addr<Controller>,
         access_token: String,
         settings: &HomeAssistantSettings,
+        ha_clock: SharedHaClock,
     ) -> Result<Addr<Self>, ServiceError> {
         let ctx = Context::new();
         let ws = GenericWebSocketClient::new(
@@ -183,6 +189,7 @@ impl HomeAssistantClient {
             display_precisions: Default::default(),
             sensor_translations: Default::default(),
             language: "en".to_string(),
+            ha_clock,
             subscribe_configure_id: None,
             ws,
             connected: false,

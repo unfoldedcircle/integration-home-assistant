@@ -11,6 +11,7 @@ use crate::client::entity::*;
 use crate::client::messages::{AssistEvent, EntityEvent};
 use crate::client::model::{AssistPipelineEvent, Event};
 use crate::errors::ServiceError;
+use chrono::Utc;
 use log::{debug, info, warn};
 use serde_json::json;
 use std::time::Instant;
@@ -41,6 +42,14 @@ impl HomeAssistantClient {
             )));
         }
 
+        // every event of the server tells the difference of its clock to ours
+        let now = Utc::now();
+        if let Some(time_fired) = event.time_fired.as_deref()
+            && let Ok(mut ha_clock) = self.ha_clock.lock()
+        {
+            ha_clock.sample(time_fired, now);
+        }
+
         let entity_change = match entity_type {
             "light" => light_event_to_entity_change(event.data),
             "switch" | "input_boolean" => switch_event_to_entity_change(event.data),
@@ -69,7 +78,18 @@ impl HomeAssistantClient {
                 })
             }
             "climate" => climate_event_to_entity_change(event.data),
-            "media_player" => media_player_event_to_entity_change(&self.server, event.data),
+            "media_player" => media_player_event_to_entity_change(&self.server, event.data).map(
+                |mut entity_change| {
+                    if let Ok(mut ha_clock) = self.ha_clock.lock() {
+                        ha_clock.convert_media_position(
+                            &entity_change.entity_id,
+                            &mut entity_change.attributes,
+                            now,
+                        );
+                    }
+                    entity_change
+                },
+            ),
             "remote" => remote_event_to_entity_change(event.data),
             &_ => {
                 debug!("[{}] Unsupported entity: {}", self.id, entity_type);

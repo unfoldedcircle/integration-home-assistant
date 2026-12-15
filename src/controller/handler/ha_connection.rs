@@ -131,6 +131,7 @@ impl Handler<ConnectMsg> for Controller {
             ctx.address(),
             token,
             &self.settings.hass,
+            self.ha_clock.clone(),
         ) {
             Ok(client) => client,
             Err(e) => {
