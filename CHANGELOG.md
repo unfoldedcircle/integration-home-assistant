@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _Changes in the next release_
 
+### Changed
+- Media player: `media_position_updated_at` is converted from the clock of the Home Assistant server to the clock of
+  the host the integration is running on. The media position shown on the Remote is no longer off by the difference
+  of the two clocks. The clock difference is learned from the Home Assistant events; until the first event arrives,
+  the timestamp is passed on as before.
+
 ---
 
 ## v0.20.0 - 2026-12-08

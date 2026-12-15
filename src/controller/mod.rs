@@ -8,7 +8,7 @@ mod messages;
 
 pub use messages::*;
 
-use crate::client::HomeAssistantClient;
+use crate::client::{HomeAssistantClient, SharedHaClock};
 use crate::configuration::{DEF_SETUP_TIMEOUT_SEC, ENV_SETUP_TIMEOUT, Settings};
 use crate::controller::handler::AbortDriverSetup;
 use crate::errors::ServiceError;
@@ -112,6 +112,9 @@ pub struct Controller {
     /// HomeAssistant client identifier. Set together with `ha_client` so that every client event
     /// can be attributed: events of a previous client are ignored.
     ha_client_id: Option<String>,
+    /// Clock difference to the Home Assistant server. Kept over the clients: a client is closed
+    /// in standby.
+    ha_clock: SharedHaClock,
     drv_metadata: IntegrationDriverUpdate,
     /// State machine for driver state: setup flow or running state
     machine: operation_mode::StateMachine,
@@ -142,6 +145,7 @@ impl Controller {
             settings,
             ha_client: None,
             ha_client_id: None,
+            ha_clock: Default::default(),
             drv_metadata,
             machine,
             setup_timeout: None,

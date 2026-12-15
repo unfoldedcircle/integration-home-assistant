@@ -11,6 +11,7 @@ use crate::client::entity_registry::fetch_sensor_display;
 use crate::client::messages::{CallListAssistPipelines, GetStates};
 use crate::errors::ServiceError;
 use actix::{ActorFutureExt, AsyncContext, Handler, ResponseActFuture, WrapFuture};
+use chrono::Utc;
 use log::{debug, error, info, warn};
 use serde_json::{Value, json};
 use uc_api::EntityType;
@@ -154,9 +155,20 @@ impl HomeAssistantClient {
                 EntityType::Climate => convert_climate_entity(entity_id, state, attr),
                 EntityType::Cover => convert_cover_entity(entity_id, state, attr),
                 EntityType::Light => convert_light_entity(entity_id, state, attr),
-                EntityType::MediaPlayer => {
-                    convert_media_player_entity(&self.server, entity_id, state, attr)
-                }
+                EntityType::MediaPlayer => convert_media_player_entity(
+                    &self.server,
+                    entity_id,
+                    state,
+                    attr,
+                )
+                .map(|mut entity| {
+                    if let Some(attributes) = entity.attributes.as_mut()
+                        && let Ok(mut ha_clock) = self.ha_clock.lock()
+                    {
+                        ha_clock.convert_media_position(&entity.entity_id, attributes, Utc::now());
+                    }
+                    entity
+                }),
                 EntityType::Remote => convert_remote_entity(entity_id, state, attr),
                 EntityType::Sensor => {
                     let precision = self.display_precisions.get(&entity_id).copied();
