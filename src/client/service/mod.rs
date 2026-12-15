@@ -81,12 +81,20 @@ impl Handler<CallService> for HomeAssistantClient {
                 "Voice Assistant doesn't support sending entity service commands! Ignoring call"
                     .to_string(),
             )),
+            entity_type => Err(ServiceError::BadRequest(format!(
+                "{entity_type} entity is not supported! Ignoring call"
+            ))),
         }?;
         info!(
             "[{}] Calling {} service '{service}'",
             self.id, msg.command.entity_id
         );
 
+        // the players to remove from a media player group are the target of the service call
+        let targets = match msg.command.entity_type {
+            EntityType::MediaPlayer => media_player::unjoin_targets(&msg.command)?,
+            _ => None,
+        };
         let entity_id = msg.command.entity_id;
         let call_srv_msg = CallServiceMsg {
             id: self.new_msg_id(),
@@ -95,7 +103,10 @@ impl Handler<CallService> for HomeAssistantClient {
             service,
             service_data,
             target: Target {
-                entity_id: entity_id.clone(),
+                entity_id: match targets {
+                    Some(targets) => targets.into(),
+                    None => entity_id.clone().into(),
+                },
             },
         };
 

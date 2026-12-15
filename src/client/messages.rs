@@ -57,6 +57,9 @@ pub(super) struct EntityRegistryDisplay {
     /// Map: HA entity id -> integration and translation key. Only sensors with a translation key
     /// are included.
     pub translation_keys: HashMap<String, TranslationKey>,
+    /// Map: HA media player entity id -> integration. The players of the same integration can
+    /// be grouped.
+    pub media_player_platforms: HashMap<String, String>,
 }
 
 /// Retrieve the sensor state translations of a translation category from Home Assistant, in the

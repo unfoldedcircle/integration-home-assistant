@@ -176,14 +176,59 @@ pub fn handle_media_player(msg: &EntityCommand) -> Result<(String, Option<Value>
             ("play_media".into(), Some(data.into()))
         }
         MediaPlayerCommand::ClearPlaylist => ("clear_playlist".into(), None),
+        // https://www.home-assistant.io/actions/media_player.join/
+        MediaPlayerCommand::Join => {
+            let members = group_members(msg)?.ok_or_else(|| {
+                ServiceError::BadRequest("Invalid or missing params.group_members attribute".into())
+            })?;
+            ("join".into(), Some(json!({ "group_members": members })))
+        }
+        // https://www.home-assistant.io/actions/media_player.unjoin/
+        // The players to remove are the target of the service call: see [unjoin_targets].
+        MediaPlayerCommand::Unjoin => {
+            group_members(msg)?;
+            ("unjoin".into(), None)
+        }
     };
 
     Ok(result)
 }
 
+/// The players to remove from a group with an `unjoin` command: the `group_members` parameter.
+///
+/// Home Assistant removes the players which are the target of the `media_player.unjoin` action.
+///
+/// returns: `None` if it's not an `unjoin` command with a `group_members` parameter: the entity
+/// of the command leaves its group.
+pub fn unjoin_targets(msg: &EntityCommand) -> Result<Option<Vec<String>>, ServiceError> {
+    if msg.cmd_id != MediaPlayerCommand::Unjoin.as_ref() {
+        return Ok(None);
+    }
+    group_members(msg)
+}
+
+/// Get the optional `group_members` parameter: a non-empty list of entity IDs.
+fn group_members(msg: &EntityCommand) -> Result<Option<Vec<String>>, ServiceError> {
+    let Some(value) = msg.params.as_ref().and_then(|p| p.get("group_members")) else {
+        return Ok(None);
+    };
+    let members: Option<Vec<String>> = value.as_array().and_then(|members| {
+        members
+            .iter()
+            .map(|v| v.as_str().filter(|id| !id.is_empty()).map(str::to_string))
+            .collect()
+    });
+    match members {
+        Some(members) if !members.is_empty() => Ok(Some(members)),
+        _ => Err(ServiceError::BadRequest(
+            "Invalid params.group_members attribute: a list of entity IDs is required".into(),
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::client::service::media_player::handle_media_player;
+    use crate::client::service::media_player::{handle_media_player, unjoin_targets};
     use crate::errors::ServiceError;
     use rstest::rstest;
     use serde_json::{Map, Value, json};
@@ -202,6 +247,72 @@ mod tests {
                 None
             },
         }
+    }
+
+    #[test]
+    fn join_cmd_returns_the_group_members() {
+        let cmd = new_entity_command(
+            "join",
+            json!({ "group_members": ["media_player.kitchen", "media_player.bedroom"] }),
+        );
+
+        let (service, data) = handle_media_player(&cmd).unwrap();
+
+        assert_eq!("join", &service);
+        assert_eq!(
+            Some(json!({ "group_members": ["media_player.kitchen", "media_player.bedroom"] })),
+            data
+        );
+        assert_eq!(None, unjoin_targets(&cmd).unwrap());
+    }
+
+    #[test]
+    fn unjoin_cmd_without_members_targets_the_entity() {
+        let cmd = new_entity_command("unjoin", Value::Null);
+
+        let (service, data) = handle_media_player(&cmd).unwrap();
+
+        assert_eq!("unjoin", &service);
+        assert_eq!(None, data);
+        assert_eq!(None, unjoin_targets(&cmd).unwrap());
+    }
+
+    #[test]
+    fn unjoin_cmd_with_members_targets_the_members() {
+        let cmd = new_entity_command(
+            "unjoin",
+            json!({ "group_members": ["media_player.bedroom"] }),
+        );
+
+        let (service, data) = handle_media_player(&cmd).unwrap();
+
+        assert_eq!("unjoin", &service);
+        assert_eq!(None, data);
+        assert_eq!(
+            Some(vec!["media_player.bedroom".to_string()]),
+            unjoin_targets(&cmd).unwrap()
+        );
+    }
+
+    #[rstest]
+    #[case("join", Value::Null)]
+    #[case("join", json!({}))]
+    #[case("join", json!({ "group_members": [] }))]
+    #[case("join", json!({ "group_members": "media_player.kitchen" }))]
+    #[case("join", json!({ "group_members": ["media_player.kitchen", 1] }))]
+    #[case("join", json!({ "group_members": [""] }))]
+    #[case("unjoin", json!({ "group_members": [] }))]
+    #[case("unjoin", json!({ "group_members": "media_player.kitchen" }))]
+    fn group_cmd_with_invalid_members_returns_bad_request(
+        #[case] cmd_id: &str,
+        #[case] params: Value,
+    ) {
+        let cmd = new_entity_command(cmd_id, params);
+        let result = handle_media_player(&cmd);
+        assert!(
+            matches!(result, Err(ServiceError::BadRequest(_))),
+            "{result:?}"
+        );
     }
 
     #[rstest]

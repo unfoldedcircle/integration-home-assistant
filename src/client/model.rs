@@ -84,7 +84,8 @@ pub(super) struct CallServiceMsg {
 
 #[derive(Debug, Serialize)]
 pub(super) struct Target {
-    pub entity_id: String,
+    /// A single entity ID or a list of entity IDs.
+    pub entity_id: serde_json::Value,
 }
 
 /// Home Assistant entity event message.

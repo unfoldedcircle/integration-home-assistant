@@ -98,6 +98,8 @@ pub struct HomeAssistantClient {
     sensor_translations: translations::SensorTranslations,
     /// HA language code of the sensor state translations: the language of the Remote.
     language: String,
+    /// The media players which can be grouped for synchronous playback.
+    group_players: entity::GroupPlayers,
     /// WebSocket client actor. Owns the connection: connects, reconnects with backoff and sends
     /// the keep-alive ping frames if enabled.
     ws: Addr<GenericWebSocketClient<WsBridge>>,
@@ -182,6 +184,7 @@ impl HomeAssistantClient {
             number_states: Default::default(),
             display_precisions: Default::default(),
             sensor_translations: Default::default(),
+            group_players: Default::default(),
             language: "en".to_string(),
             subscribe_configure_id: None,
             ws,
