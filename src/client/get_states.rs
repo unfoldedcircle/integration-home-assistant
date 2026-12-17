@@ -165,18 +165,14 @@ impl HomeAssistantClient {
                 EntityType::Cover => convert_cover_entity(entity_id, state, attr),
                 EntityType::Light => convert_light_entity(entity_id, state, attr),
                 EntityType::MediaPlayer => {
-                    let group_members = GroupPlayers::ha_group_members(attr);
+                    let has_group_members = GroupPlayers::ha_group_members(attr).is_some();
                     convert_media_player_entity(&self.server, entity_id, state, attr).map(
                         |mut entity| {
-                            if let (Some(members), Some(attributes)) =
-                                (group_members, entity.attributes.as_mut())
+                            if has_group_members
+                                && let Some(attributes) = entity.attributes.as_mut()
                             {
-                                self.group_players.apply(
-                                    &entity.entity_id,
-                                    members,
-                                    attributes,
-                                    false,
-                                );
+                                self.group_players
+                                    .apply(&entity.entity_id, attributes, false);
                             }
                             entity
                         },

@@ -35,7 +35,7 @@ zeroconf = ["dep:zeroconf"]
 audio = ["dep:hound"]
 
 [dependencies]
-uc_api = { git = "https://github.com/unfoldedcircle/api-model-rs", rev = "eea81edbf1f9de136edea2a436f5550945320150", features = ["prost"] }
+uc_api = { git = "https://github.com/unfoldedcircle/api-model-rs", rev = "4c47b27476fc013e13193b4f30bc403f1b34f9af", features = ["prost"] }
 # for local development:
 #uc_api = { path = "../api-model-rs", features = ["prost"] }
 # Using a GitHub revision:

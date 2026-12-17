@@ -72,13 +72,12 @@ impl HomeAssistantClient {
             "media_player" => {
                 let attr = event.data.new_state.attributes.as_ref();
                 self.group_players.update(&event.data.entity_id, attr);
-                let group_members = attr.and_then(GroupPlayers::ha_group_members);
+                let has_group_members = attr.and_then(GroupPlayers::ha_group_members).is_some();
                 media_player_event_to_entity_change(&self.server, event.data).map(
                     |mut entity_change| {
-                        if let Some(members) = group_members {
+                        if has_group_members {
                             self.group_players.apply(
                                 &entity_change.entity_id,
-                                members,
                                 &mut entity_change.attributes,
                                 true,
                             );

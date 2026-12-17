@@ -9,7 +9,7 @@ use crate::client::set_album_art_proxy;
 use crate::errors::ServiceError;
 use crate::util::json;
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use uc_api::intg::{AvailableIntgEntity, EntityChange};
 use uc_api::{
     EntityType, MediaClass, MediaPlayAction, MediaPlayerAttribute, MediaPlayerDeviceClass,
@@ -110,6 +110,10 @@ const MAX_GROUP_MEMBER_NAME_LEN: usize = 64;
 pub(crate) struct GroupPlayers {
     /// Players with the grouping feature. Map: HA entity ID -> friendly name
     players: HashMap<String, Option<String>>,
+    /// Permanent groups: players which are a group of other players
+    permanent_groups: HashSet<String>,
+    /// The current group of a player. Map: HA entity ID -> members, see [Self::members]
+    members: HashMap<String, Vec<String>>,
     /// Map: HA media player entity ID -> integration
     platforms: HashMap<String, String>,
     /// The group candidates last reported for a player. Map: HA entity ID -> candidates
@@ -123,6 +127,9 @@ impl GroupPlayers {
     pub(crate) fn set_platforms(&mut self, platforms: HashMap<String, String>) {
         if !platforms.is_empty() {
             self.players.retain(|id, _| platforms.contains_key(id));
+            self.permanent_groups
+                .retain(|id| platforms.contains_key(id));
+            self.members.retain(|id, _| platforms.contains_key(id));
             self.reported.retain(|id, _| platforms.contains_key(id));
         }
         self.platforms = platforms;
@@ -144,16 +151,47 @@ impl GroupPlayers {
             self.players.remove(entity_id);
             self.reported.remove(entity_id);
         }
+        // attribute of the HA Music Assistant integration
+        if ha_attr.get("mass_player_type").and_then(|v| v.as_str()) == Some("group") {
+            self.permanent_groups.insert(entity_id.to_string());
+        }
+        if let Some(mut members) = Self::ha_group_members(ha_attr) {
+            // A player is a member of its group, not every HA integration reports it. A permanent
+            // group is not one of its own speakers.
+            if !members.is_empty()
+                && self.players.contains_key(entity_id)
+                && !self.is_permanent_group(entity_id)
+                && !members.iter().any(|id| id == entity_id)
+            {
+                members.push(entity_id.to_string());
+            }
+            self.members.insert(entity_id.to_string(), members);
+        }
+    }
+
+    /// The last known members of the group of a player, the leader first. Empty if it isn't grouped.
+    ///
+    /// The player itself is included, except for a permanent group.
+    pub(crate) fn members(&self, entity_id: &str) -> &[String] {
+        self.members
+            .get(entity_id)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    /// Whether the player is a group of other players, and not a speaker itself.
+    pub(crate) fn is_permanent_group(&self, entity_id: &str) -> bool {
+        self.permanent_groups.contains(entity_id)
     }
 
     /// Get the entity IDs in the Home Assistant `group_members` attribute of a player.
     ///
-    /// returns: `None` if the player doesn't have the grouping feature.
+    /// A group which can't be changed is reported by a player without the grouping feature.
+    ///
+    /// returns: `None` if the attribute is missing: the player has no group support, or it is
+    /// unavailable and its last known group remains valid.
     pub(crate) fn ha_group_members(ha_attr: &Map<String, Value>) -> Option<Vec<String>> {
-        if !supports_grouping(ha_attr) {
-            return None;
-        }
-        let members = ha_attr.get("group_members").and_then(|v| v.as_array());
+        let members = ha_attr.get("group_members")?.as_array();
         Some(
             members
                 .into_iter()
@@ -164,32 +202,35 @@ impl GroupPlayers {
         )
     }
 
-    /// Set the `group_members` and `group_candidates` attributes of a player with the grouping
+    /// Set the `group_members` attribute of a player, and `group_candidates` if it has the grouping
     /// feature.
+    ///
+    /// The player must have been updated with [Self::update] before.
     ///
     /// # Arguments
     ///
     /// * `entity_id`: HA entity ID of the player
-    /// * `members`: the entity IDs of the Home Assistant `group_members` attribute
     /// * `attributes`: the attributes of the Integration-API entity
     /// * `changes_only`: only set `group_candidates` if it changed since it was last set
     pub(crate) fn apply(
         &mut self,
         entity_id: &str,
-        mut members: Vec<String>,
         attributes: &mut Map<String, Value>,
         changes_only: bool,
     ) {
-        // the player itself is always a member of its group, not every HA integration reports it
-        if !members.is_empty() && !members.iter().any(|id| id == entity_id) {
-            members.push(entity_id.to_string());
-        }
-        let members: Vec<Value> = members.iter().map(|id| self.group_member(id)).collect();
+        let members: Vec<Value> = self
+            .members(entity_id)
+            .iter()
+            .map(|id| self.group_member(id))
+            .collect();
         attributes.insert(
             MediaPlayerAttribute::GroupMembers.to_string(),
             members.into(),
         );
 
+        if !self.players.contains_key(entity_id) {
+            return;
+        }
         let candidates = self.group_candidates(entity_id);
         if !changes_only || self.reported.get(entity_id) != Some(&candidates) {
             self.reported
@@ -202,7 +243,7 @@ impl GroupPlayers {
     }
 
     /// The players which can be grouped with the given player: the other players of the same
-    /// integration with the grouping feature, sorted by name.
+    /// integration with the grouping feature, without permanent groups, sorted by name.
     fn group_candidates(&self, entity_id: &str) -> Value {
         let Some(platform) = self.platforms.get(entity_id) else {
             return Value::Array(Vec::new());
@@ -210,7 +251,11 @@ impl GroupPlayers {
         let mut candidates: Vec<(&String, &Option<String>)> = self
             .players
             .iter()
-            .filter(|(id, _)| id.as_str() != entity_id && self.platforms.get(*id) == Some(platform))
+            .filter(|(id, _)| {
+                id.as_str() != entity_id
+                    && self.platforms.get(*id) == Some(platform)
+                    && !self.is_permanent_group(id)
+            })
             .collect();
         candidates.sort_by_cached_key(|(id, name)| {
             (name.as_ref().map(|n| n.to_lowercase()), id.to_string())
@@ -494,8 +539,8 @@ mod tests {
     }
 
     #[test]
-    fn group_members_are_only_read_from_grouping_players() {
-        let attr = ha_player(
+    fn group_members_are_read_if_home_assistant_reports_them() {
+        let mut attr = ha_player(
             "Living room",
             true,
             &["media_player.living_room", "media_player.kitchen"],
@@ -508,13 +553,20 @@ mod tests {
             GroupPlayers::ha_group_members(&attr)
         );
 
-        // not grouped: `null` or missing in Home Assistant
-        let mut attr = ha_player("Living room", true, &[]);
+        // not grouped: `null` in Home Assistant
         attr.insert("group_members".into(), Value::Null);
         assert_eq!(Some(vec![]), GroupPlayers::ha_group_members(&attr));
 
-        let attr = ha_player("TV", false, &["media_player.tv"]);
+        // an unavailable player doesn't have the attribute
+        attr.remove("group_members");
         assert_eq!(None, GroupPlayers::ha_group_members(&attr));
+
+        // a group which can't be changed
+        let attr = ha_player("Downstairs", false, &["media_player.kitchen"]);
+        assert_eq!(
+            Some(vec!["media_player.kitchen".to_string()]),
+            GroupPlayers::ha_group_members(&attr)
+        );
     }
 
     #[test]
@@ -522,16 +574,19 @@ mod tests {
         let mut players = group_players();
         let mut attributes = Map::new();
 
-        players.apply(
+        players.update(
             "media_player.living_room",
-            vec![
-                "media_player.living_room".into(),
-                "media_player.kitchen".into(),
-                "media_player.unknown".into(),
-            ],
-            &mut attributes,
-            false,
+            Some(&ha_player(
+                "Living room",
+                true,
+                &[
+                    "media_player.living_room",
+                    "media_player.kitchen",
+                    "media_player.unknown",
+                ],
+            )),
         );
+        players.apply("media_player.living_room", &mut attributes, false);
 
         assert_eq!(
             json!({
@@ -554,12 +609,11 @@ mod tests {
         let mut players = group_players();
         let mut attributes = Map::new();
 
-        players.apply(
+        players.update(
             "media_player.kitchen",
-            vec!["media_player.living_room".into()],
-            &mut attributes,
-            false,
+            Some(&ha_player("Kitchen", true, &["media_player.living_room"])),
         );
+        players.apply("media_player.kitchen", &mut attributes, false);
         assert_eq!(
             json!([
                 { "entity_id": "media_player.living_room", "name": "Living room" },
@@ -569,8 +623,76 @@ mod tests {
         );
 
         // not grouped: an empty list
-        players.apply("media_player.kitchen", vec![], &mut attributes, false);
+        players.update(
+            "media_player.kitchen",
+            Some(&ha_player("Kitchen", true, &[])),
+        );
+        players.apply("media_player.kitchen", &mut attributes, false);
         assert_eq!(json!([]), attributes["group_members"]);
+    }
+
+    #[test]
+    fn a_permanent_group_is_not_one_of_its_members_and_not_a_candidate() {
+        let mut players = group_players();
+        let mut platforms = players.platforms.clone();
+        platforms.insert("media_player.downstairs".into(), "sonos".into());
+        players.set_platforms(platforms);
+        let mut attr = ha_player("Downstairs", true, &["media_player.kitchen"]);
+        attr.insert("mass_player_type".into(), "group".into());
+        players.update("media_player.downstairs", Some(&attr));
+
+        let mut attributes = Map::new();
+        players.apply("media_player.downstairs", &mut attributes, false);
+        assert_eq!(
+            json!([{ "entity_id": "media_player.kitchen", "name": "Kitchen" }]),
+            attributes["group_members"]
+        );
+
+        let mut attributes = Map::new();
+        players.apply("media_player.kitchen", &mut attributes, false);
+        assert_eq!(
+            json!([
+                { "entity_id": "media_player.bedroom", "name": "Bedroom" },
+                { "entity_id": "media_player.living_room", "name": "Living room" }
+            ]),
+            attributes["group_candidates"]
+        );
+    }
+
+    #[test]
+    fn a_group_which_can_not_be_changed_has_members_and_no_candidates() {
+        let mut players = group_players();
+        let mut attr = ha_player("Downstairs", false, &["media_player.kitchen"]);
+        attr.insert("mass_player_type".into(), "group".into());
+        players.update("media_player.downstairs", Some(&attr));
+
+        let mut attributes = Map::new();
+        players.apply("media_player.downstairs", &mut attributes, false);
+
+        assert_eq!(
+            json!({
+                "group_members": [{ "entity_id": "media_player.kitchen", "name": "Kitchen" }]
+            }),
+            Value::Object(attributes)
+        );
+    }
+
+    #[test]
+    fn an_unavailable_player_keeps_its_group() {
+        let mut players = group_players();
+        let mut attr = ha_player(
+            "Kitchen",
+            true,
+            &["media_player.kitchen", "media_player.tv"],
+        );
+        players.update("media_player.kitchen", Some(&attr));
+        attr.remove("group_members");
+        players.update("media_player.kitchen", Some(&attr));
+
+        assert_eq!(
+            ["media_player.kitchen", "media_player.tv"],
+            players.members("media_player.kitchen")
+        );
     }
 
     #[test]
@@ -578,11 +700,11 @@ mod tests {
         let mut players = group_players();
 
         let mut attributes = Map::new();
-        players.apply("media_player.kitchen", vec![], &mut attributes, true);
+        players.apply("media_player.kitchen", &mut attributes, true);
         assert!(attributes.contains_key("group_candidates"));
 
         let mut attributes = Map::new();
-        players.apply("media_player.kitchen", vec![], &mut attributes, true);
+        players.apply("media_player.kitchen", &mut attributes, true);
         assert!(attributes.contains_key("group_members"));
         assert!(!attributes.contains_key("group_candidates"));
 
@@ -592,7 +714,7 @@ mod tests {
             Some(&ha_player("Bedroom", false, &[])),
         );
         let mut attributes = Map::new();
-        players.apply("media_player.kitchen", vec![], &mut attributes, true);
+        players.apply("media_player.kitchen", &mut attributes, true);
         assert_eq!(
             json!([{ "entity_id": "media_player.living_room", "name": "Living room" }]),
             attributes["group_candidates"]
@@ -600,7 +722,7 @@ mod tests {
 
         // always reported with the entity states
         let mut attributes = Map::new();
-        players.apply("media_player.kitchen", vec![], &mut attributes, false);
+        players.apply("media_player.kitchen", &mut attributes, false);
         assert!(attributes.contains_key("group_candidates"));
     }
 
@@ -617,7 +739,7 @@ mod tests {
         );
         let mut attributes = Map::new();
 
-        players.apply("media_player.kitchen", vec![], &mut attributes, false);
+        players.apply("media_player.kitchen", &mut attributes, false);
 
         assert_eq!(json!([]), attributes["group_candidates"]);
     }
@@ -631,7 +753,7 @@ mod tests {
         ]));
         let mut attributes = Map::new();
 
-        players.apply("media_player.kitchen", vec![], &mut attributes, false);
+        players.apply("media_player.kitchen", &mut attributes, false);
 
         assert_eq!(
             json!([{ "entity_id": "media_player.living_room", "name": "Living room" }]),
@@ -643,15 +765,13 @@ mod tests {
     fn a_group_player_name_is_cut_to_its_maximum_length() {
         let mut players = GroupPlayers::default();
         let name = "ä".repeat(100);
-        players.update("media_player.kitchen", Some(&ha_player(&name, true, &[])));
+        players.update(
+            "media_player.kitchen",
+            Some(&ha_player(&name, true, &["media_player.kitchen"])),
+        );
         let mut attributes = Map::new();
 
-        players.apply(
-            "media_player.kitchen",
-            vec!["media_player.kitchen".into()],
-            &mut attributes,
-            false,
-        );
+        players.apply("media_player.kitchen", &mut attributes, false);
 
         let name = attributes["group_members"][0]["name"].as_str().unwrap();
         assert_eq!(MAX_GROUP_MEMBER_NAME_LEN, name.chars().count());

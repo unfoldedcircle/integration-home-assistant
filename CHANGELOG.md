@@ -10,9 +10,10 @@ _Changes in the next release_
 
 ### Added
 - Media player speaker groups: players with the Home Assistant `GROUPING` feature get the `grouping` feature, the
-  `group_members` and `group_candidates` attributes and the `join` and `unjoin` commands. The group candidates of a
-  player are the other players of the same Home Assistant integration with the grouping feature. Group members don't
-  have to be configured on the Remote.
+  `group_members` and `group_candidates` attributes and the `join`, `unjoin` and `set_group` commands. The group
+  candidates of a player are the other players of the same Home Assistant integration with the grouping feature. Group
+  members don't have to be configured on the Remote. A permanent group which can't be changed only has the
+  `group_members` attribute.
 
 ### Changed
 - Update `uc_api` to the version with the speaker group model.
