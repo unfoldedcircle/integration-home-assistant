@@ -69,7 +69,23 @@ impl HomeAssistantClient {
                 })
             }
             "climate" => climate_event_to_entity_change(event.data),
-            "media_player" => media_player_event_to_entity_change(&self.server, event.data),
+            "media_player" => {
+                let attr = event.data.new_state.attributes.as_ref();
+                self.group_players.update(&event.data.entity_id, attr);
+                let has_group_members = attr.and_then(GroupPlayers::ha_group_members).is_some();
+                media_player_event_to_entity_change(&self.server, event.data).map(
+                    |mut entity_change| {
+                        if has_group_members {
+                            self.group_players.apply(
+                                &entity_change.entity_id,
+                                &mut entity_change.attributes,
+                                true,
+                            );
+                        }
+                        entity_change
+                    },
+                )
+            }
             "remote" => remote_event_to_entity_change(event.data),
             &_ => {
                 debug!("[{}] Unsupported entity: {}", self.id, entity_type);

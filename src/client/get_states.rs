@@ -96,6 +96,16 @@ impl HomeAssistantClient {
     ) -> Result<Vec<AvailableIntgEntity>, ServiceError> {
         let mut available = Vec::with_capacity(32);
 
+        // the group candidates of a media player are the other players: get them all first
+        for entity in &entities {
+            if let Some(entity_id) = entity.get("entity_id").and_then(|v| v.as_str())
+                && entity_id.starts_with("media_player.")
+            {
+                let attr = entity.get("attributes").and_then(|v| v.as_object());
+                self.group_players.update(entity_id, attr);
+            }
+        }
+
         for mut entity in entities {
             let entity_id = entity
                 .get("entity_id")
@@ -155,7 +165,18 @@ impl HomeAssistantClient {
                 EntityType::Cover => convert_cover_entity(entity_id, state, attr),
                 EntityType::Light => convert_light_entity(entity_id, state, attr),
                 EntityType::MediaPlayer => {
-                    convert_media_player_entity(&self.server, entity_id, state, attr)
+                    let has_group_members = GroupPlayers::ha_group_members(attr).is_some();
+                    convert_media_player_entity(&self.server, entity_id, state, attr).map(
+                        |mut entity| {
+                            if has_group_members
+                                && let Some(attributes) = entity.attributes.as_mut()
+                            {
+                                self.group_players
+                                    .apply(&entity.entity_id, attributes, false);
+                            }
+                            entity
+                        },
+                    )
                 }
                 EntityType::Remote => convert_remote_entity(entity_id, state, attr),
                 EntityType::Sensor => {
@@ -190,6 +211,10 @@ impl HomeAssistantClient {
                 }
                 EntityType::VoiceAssistant => {
                     // mapped from HA assist pipeline to UC entity
+                    continue;
+                }
+                _ => {
+                    debug!("[{}] Filtering non-supported entity: {error_id}", self.id);
                     continue;
                 }
             };

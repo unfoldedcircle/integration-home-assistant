@@ -110,6 +110,8 @@ impl HomeAssistantClient {
         );
         self.display_precisions = display.precisions;
         self.sensor_translations = display.translations;
+        self.group_players
+            .set_platforms(display.media_player_platforms);
     }
 }
 
@@ -119,6 +121,8 @@ pub(super) struct SensorDisplay {
     pub precisions: HashMap<String, u32>,
     /// State translations in the language of the Remote
     pub translations: SensorTranslations,
+    /// Map: HA media player entity ID -> integration
+    pub media_player_platforms: HashMap<String, String>,
 }
 
 /// Retrieve the sensor display precisions and state translations from Home Assistant.
@@ -160,6 +164,7 @@ pub(super) async fn fetch_sensor_display(
     Some(SensorDisplay {
         precisions: registry.precisions,
         translations: SensorTranslations::new(registry.translation_keys, texts),
+        media_player_platforms: registry.media_player_platforms,
     })
 }
 
@@ -205,6 +210,13 @@ fn parse_entity_registry_display(msg: &Value) -> EntityRegistryDisplay {
             .and_then(|v| u32::try_from(v).ok())
         {
             display.precisions.insert(entity_id.to_string(), precision);
+        }
+        if entity_id.starts_with("media_player.")
+            && let Some(platform) = entity.get("pl").and_then(|v| v.as_str())
+        {
+            display
+                .media_player_platforms
+                .insert(entity_id.to_string(), platform.to_string());
         }
         if entity_id.starts_with("sensor.")
             && let Some(platform) = entity.get("pl").and_then(|v| v.as_str())
@@ -254,6 +266,8 @@ mod tests {
                     { "ei": "select.rocky_mop_mode", "pl": "roborock", "tk": "mop_mode" },
                     { "ei": "sensor.without_platform", "tk": "status" },
                     { "ei": "sensor.invalid", "dp": "1" },
+                    { "ei": "media_player.kitchen", "pl": "sonos" },
+                    { "ei": "media_player.without_platform" },
                     { "dp": 1 }
                 ]
             }
@@ -274,6 +288,10 @@ mod tests {
                 }
             )]),
             display.translation_keys
+        );
+        assert_eq!(
+            HashMap::from([("media_player.kitchen".to_string(), "sonos".to_string())]),
+            display.media_player_platforms
         );
     }
 

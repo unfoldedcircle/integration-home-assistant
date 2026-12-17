@@ -47,6 +47,25 @@ impl Handler<CallService> for HomeAssistantClient {
         // expected value of a number entity after the service call
         let mut expected_number_value = None;
 
+        if msg.command.entity_type == EntityType::MediaPlayer
+            && let Some(calls) = media_player::group_calls(&msg.command, &self.group_players)?
+        {
+            for call in calls {
+                let (service, target, service_data) = call.into_service();
+                info!("[{}] Calling {target} service '{service}'", self.id);
+                let call_srv_msg = CallServiceMsg {
+                    id: self.new_msg_id(),
+                    msg_type: "call_service".to_string(),
+                    domain: domain.clone(),
+                    service: service.to_string(),
+                    service_data,
+                    target: Target { entity_id: target },
+                };
+                self.send_json(serde_json::to_value(call_srv_msg)?, ctx)?;
+            }
+            return Ok(());
+        }
+
         // map Remote Two command name & parameters to HA service name and service_data payload
         let (service, service_data) = match msg.command.entity_type {
             EntityType::Button => button::handle_button(&msg.command),
@@ -81,6 +100,9 @@ impl Handler<CallService> for HomeAssistantClient {
                 "Voice Assistant doesn't support sending entity service commands! Ignoring call"
                     .to_string(),
             )),
+            entity_type => Err(ServiceError::BadRequest(format!(
+                "{entity_type} entity is not supported! Ignoring call"
+            ))),
         }?;
         info!(
             "[{}] Calling {} service '{service}'",
@@ -95,7 +117,7 @@ impl Handler<CallService> for HomeAssistantClient {
             service,
             service_data,
             target: Target {
-                entity_id: entity_id.clone(),
+                entity_id: entity_id.clone().into(),
             },
         };
 
