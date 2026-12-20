@@ -354,10 +354,7 @@ mod tests {
     #[test]
     fn browse_global_media_source_uses_media_source_endpoint() {
         assert_eq!(
-            browse_request(
-                Some("media-source://radio_browser/folder"),
-                Some("music"),
-            ),
+            browse_request(Some("media-source://radio_browser/folder"), Some("music"),),
             json!({
                 "id": 1,
                 "type": "media_source/browse_media",
