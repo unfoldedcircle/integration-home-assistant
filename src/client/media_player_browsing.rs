@@ -16,7 +16,9 @@ use log::warn;
 use std::time::Duration;
 use tokio::sync::oneshot;
 use uc_api::BrowseMediaItem;
-use uc_api::intg::ws::{BrowseMediaResponseMsgData, SearchMediaResponseMsgData};
+use uc_api::intg::ws::{
+    BrowseMediaMsgData, BrowseMediaResponseMsgData, SearchMediaResponseMsgData,
+};
 use uc_api::model::{Pagination, Paging};
 use url::Url;
 
@@ -42,23 +44,9 @@ impl Handler<BrowseMedia> for HomeAssistantClient {
         let id = self.new_msg_id();
         let (tx, rx) = oneshot::channel();
 
-        // If media_id and media_type are both null: browse root
-        // Otherwise: both fields must be set
-        // https://github.com/home-assistant/core/blob/2026.12.1/homeassistant/components/media_player/__init__.py#L339-L412
-        if msg.media_id.is_none() && msg.media_type.is_some() {
-            msg.media_id = Some("".to_string());
-        } else if msg.media_id.is_some() && msg.media_type.is_none() {
-            msg.media_type = Some("".into());
-        }
-
         // https://developers.home-assistant.io/docs/core/entity/media-player/#browse-media
-        let req = HaBrowseMediaMsg {
-            id,
-            msg_type: "media_player/browse_media".to_string(),
-            entity_id: msg.entity_id,
-            media_content_id: msg.media_id,
-            media_content_type: msg.media_type.map(|v| v.as_str().to_string()),
-        };
+        let paging = msg.paging.take().unwrap_or_default();
+        let req = build_browse_request(id, msg);
 
         if let Err(e) = self.send_json(serde_json::to_value(req).expect("Invalid struct"), ctx) {
             return_fut_err!(e);
@@ -70,8 +58,40 @@ impl Handler<BrowseMedia> for HomeAssistantClient {
             let resp = await_response(rx).await?;
 
             let ha_resp: HaBrowseMediaResponse = serde_json::from_value(resp.msg)?;
-            transform_browse_response(server, ha_resp, msg.paging.unwrap_or_default())
+            transform_browse_response(server, ha_resp, paging)
         })
+    }
+}
+
+fn build_browse_request(id: u32, mut msg: BrowseMediaMsgData) -> HaBrowseMediaMsg {
+    if msg
+        .media_id
+        .as_deref()
+        .is_some_and(|media_id| media_id.starts_with("media-source://"))
+    {
+        return HaBrowseMediaMsg {
+            id,
+            msg_type: "media_source/browse_media".to_string(),
+            entity_id: None,
+            media_content_id: msg.media_id,
+            media_content_type: None,
+        };
+    }
+
+    // If both fields are absent, browse the player's root. Otherwise Home Assistant requires
+    // media_content_id and media_content_type to be present together.
+    if msg.media_id.is_none() && msg.media_type.is_some() {
+        msg.media_id = Some(String::new());
+    } else if msg.media_id.is_some() && msg.media_type.is_none() {
+        msg.media_type = Some("".into());
+    }
+
+    HaBrowseMediaMsg {
+        id,
+        msg_type: "media_player/browse_media".to_string(),
+        entity_id: Some(msg.entity_id),
+        media_content_id: msg.media_id,
+        media_content_type: msg.media_type.map(|v| v.as_str().to_string()),
     }
 }
 
@@ -282,5 +302,67 @@ fn map_ha_search(
     SearchMediaResponseMsgData {
         media: items,
         pagination: Pagination::new(total, paging.limit(), paging.page()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_browse_request;
+    use serde_json::json;
+    use uc_api::intg::ws::BrowseMediaMsgData;
+
+    fn browse_request(media_id: Option<&str>, media_type: Option<&str>) -> serde_json::Value {
+        let request = build_browse_request(
+            1,
+            BrowseMediaMsgData {
+                entity_id: "media_player.test".to_string(),
+                media_id: media_id.map(str::to_string),
+                media_type: media_type.map(Into::into),
+                stable_ids: None,
+                paging: None,
+            },
+        );
+        serde_json::to_value(request).unwrap()
+    }
+
+    #[test]
+    fn browse_player_root_omits_media_scope() {
+        assert_eq!(
+            browse_request(None, None),
+            json!({
+                "id": 1,
+                "type": "media_player/browse_media",
+                "entity_id": "media_player.test"
+            })
+        );
+    }
+
+    #[test]
+    fn browse_player_folder_always_sends_both_media_fields() {
+        assert_eq!(
+            browse_request(Some("folder"), None),
+            json!({
+                "id": 1,
+                "type": "media_player/browse_media",
+                "entity_id": "media_player.test",
+                "media_content_id": "folder",
+                "media_content_type": ""
+            })
+        );
+    }
+
+    #[test]
+    fn browse_global_media_source_uses_media_source_endpoint() {
+        assert_eq!(
+            browse_request(
+                Some("media-source://radio_browser/folder"),
+                Some("music"),
+            ),
+            json!({
+                "id": 1,
+                "type": "media_source/browse_media",
+                "media_content_id": "media-source://radio_browser/folder"
+            })
+        );
     }
 }

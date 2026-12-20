@@ -374,7 +374,8 @@ pub(super) struct HaBrowseMediaMsg {
     pub id: u32,
     #[serde(rename = "type")]
     pub msg_type: String,
-    pub entity_id: String,
+    /// Required for "media_player/browse_media", omitted for "media_source/browse_media"
+    pub entity_id: Option<String>,
     pub media_content_id: Option<String>,
     pub media_content_type: Option<String>,
 }
