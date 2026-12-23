@@ -38,10 +38,13 @@ pub fn create_single_cert_server_config<S: AsRef<OsStr> + ?Sized>(
     let key = PrivateKeyDer::from_pem_file(key_file)
         .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
 
-    let config = ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(cert_chain, key)
-        .expect("bad certificate/key");
+    let config =
+        ServerConfig::builder_with_provider(rustls::crypto::aws_lc_rs::default_provider().into())
+            .with_safe_default_protocol_versions()
+            .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?
+            .with_no_client_auth()
+            .with_single_cert(cert_chain, key)
+            .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
 
     Ok(config)
 }
