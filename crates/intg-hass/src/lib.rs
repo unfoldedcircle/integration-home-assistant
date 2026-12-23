@@ -4,10 +4,11 @@
 //! Home Assistant integration driver for the Unfolded Circle Remote Two and Remote 3, on the Rust
 //! integration SDK.
 //!
-//! It has no function yet: a Remote can connect to it and read its version and metadata. The driver
-//! that is released is in `crates/legacy`, see `docs/sdk-migration/PLAN.md`.
+//! It has no entities yet: it is connected to Home Assistant while a Remote is awake. The driver that
+//! is released is in `crates/legacy`, see `docs/sdk-migration/PLAN.md`.
 
 pub mod args;
+pub mod home_assistant;
 pub mod settings;
 
 use ucr_integration::{DriverMetadata, Error};

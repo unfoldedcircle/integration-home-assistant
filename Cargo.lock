@@ -2159,6 +2159,9 @@ dependencies = [
 name = "intg-hass"
 version = "0.30.0-alpha.1"
 dependencies = [
+ "fake-ha",
+ "ha-client",
+ "log",
  "rustls",
  "serde",
  "serde_json",
