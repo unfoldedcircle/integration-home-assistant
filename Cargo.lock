@@ -2160,11 +2160,13 @@ name = "intg-hass"
 version = "0.30.0-alpha.1"
 dependencies = [
  "rustls",
+ "serde",
  "serde_json",
  "tokio",
  "tracing",
  "ucr-integration",
  "ucr-integration-testing",
+ "url",
 ]
 
 [[package]]

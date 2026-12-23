@@ -3,12 +3,14 @@
 
 //! Starts the Home Assistant integration driver.
 
+use std::error::Error;
 use std::process::ExitCode;
 
 use intg_hass::args::{self, Action};
+use intg_hass::settings::SettingsStore;
 use intg_hass::{APP_VERSION, metadata};
 use tracing::{error, info, warn};
-use ucr_integration::{Error, Integration, ShutdownSignal};
+use ucr_integration::{Integration, ShutdownSignal};
 
 fn main() -> ExitCode {
     // An argument that is not UTF-8 is shown with a replacement character, and is no reason to panic.
@@ -42,7 +44,7 @@ async fn start(ignored_config: &[String]) -> ExitCode {
     }
 }
 
-async fn run(ignored_config: &[String]) -> Result<(), Error> {
+async fn run(ignored_config: &[String]) -> Result<(), Box<dyn Error>> {
     // Catches the stop signal from here on, also while the driver starts.
     let signal = ShutdownSignal::new();
     for file in ignored_config {
@@ -59,6 +61,13 @@ async fn run(ignored_config: &[String]) -> Result<(), Error> {
         warn!("a crypto provider was installed before the driver's");
     }
 
+    let store = SettingsStore::of_process();
+    let settings = store.load();
+    let settings = settings.map_err(|error| format!("UC_HASS_URL cannot be used: {error}"))?;
+    if !store.access(&settings).is_complete() {
+        info!("a setup is needed: the address or the access token of Home Assistant is missing");
+    }
+
     let metadata = metadata()?;
     let driver_id = metadata.driver_id().to_string();
     let integration = Integration::builder(metadata).bind().await?;
@@ -68,5 +77,5 @@ async fn run(ignored_config: &[String]) -> Result<(), Error> {
         address = %integration.local_addr(),
         "Home Assistant driver started"
     );
-    integration.run_until(signal).await
+    Ok(integration.run_until(signal).await?)
 }
