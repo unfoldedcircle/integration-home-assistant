@@ -12,12 +12,14 @@ publish.workspace = true
 
 [dependencies]
 rustls = { workspace = true, features = ["aws_lc_rs", "std"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }
 ucr-integration = { workspace = true, features = ["journald"] }
+url = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
 ucr-integration-testing = { workspace = true }
 
 [lints]

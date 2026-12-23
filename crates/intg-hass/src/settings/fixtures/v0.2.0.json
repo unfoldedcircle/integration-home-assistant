@@ -1,0 +1,18 @@
+{
+  "hass": {
+    "url": "ws://ha.example.com:8123/api/websocket",
+    "token": "long-lived-token",
+    "connection_timeout": 3,
+    "max_frame_size_kb": 2048,
+    "reconnect": {
+      "attempts": 100,
+      "duration_ms": 2000,
+      "duration_max_ms": 60000,
+      "backoff_factor": 2.0
+    },
+    "heartbeat": {
+      "interval_sec": 10,
+      "timeout_sec": 30
+    }
+  }
+}

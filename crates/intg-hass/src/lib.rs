@@ -8,6 +8,7 @@
 //! that is released is in `crates/legacy`, see `docs/sdk-migration/PLAN.md`.
 
 pub mod args;
+pub mod settings;
 
 use ucr_integration::{DriverMetadata, Error};
 
