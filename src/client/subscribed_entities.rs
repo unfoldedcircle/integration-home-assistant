@@ -15,7 +15,9 @@ impl Handler<SubscribedEntities> for HomeAssistantClient {
             self.id, msg.entity_ids
         );
         self.subscribed_entities = msg.entity_ids;
-        if !self.authenticated {
+        // Without the UC HA component there is nothing to update: Home Assistant doesn't know its
+        // messages. The entities are subscribed once the component is found.
+        if !self.authenticated || !self.uc_ha_component {
             return;
         }
         // Occurs when the remote reloads (wakes up) or when the user
