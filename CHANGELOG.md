@@ -12,6 +12,7 @@ _Changes in the next release_
 - The `action` parameter of the media-player `play_media` command was ignored: "play next" and "add to queue" didn't enqueue the media item.
 
 ### Changed
+- Development: plan work with OpenSpec and Architecture Decision Records.
 - Update the `uc_api` crate to 0.27.1. The driver reports this version as its API version.
 
 ---

@@ -10,3 +10,10 @@
 /integration-hass_licenses.*
 /home-assistant.json
 /certs
+
+### Coding agents
+# Claude Code: worktrees, local settings and the generated OpenSpec skills.
+/.claude
+# OpenSpec skills generated for an AI coding tool; every developer generates them for the tool
+# they use: npx @fission-ai/openspec@2.4.1 init --tools <tool> --scope project
+/.agents
