@@ -18,9 +18,9 @@ use tokio::sync::Notify;
 use tokio_tungstenite::tungstenite::Message as WsFrame;
 use tokio_tungstenite::tungstenite::protocol::frame::Frame;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::{Data, OpCode};
-use uc_api::intg::ws::R2Event;
+use uc_api::intg::ws::{R2Event, R2Request};
 use uc_intg_hass::configuration::{Settings, get_driver_metadata};
-use uc_intg_hass::{Controller, NewR2Session, R2EventMsg, SendWsMessage};
+use uc_intg_hass::{Controller, NewR2Session, R2EventMsg, R2RequestMsg, SendWsMessage};
 use url::Url;
 
 const TOKEN: &str = "test-token";
@@ -43,6 +43,8 @@ struct FakeHa {
     refuse_connections: AtomicBool,
     /// Drops the current connection without a close frame.
     drop_connection: Notify,
+    /// The Unfolded Circle component is installed: its messages are known.
+    component: AtomicBool,
 }
 
 impl FakeHa {
@@ -81,6 +83,8 @@ async fn spawn_fake_ha(ha: Arc<FakeHa>) -> Url {
                         json!({"type": "auth_required", "ha_version": "2026.1.0"}),
                     ))
                     .await;
+                // Home Assistant only accepts increasing message ids on a connection
+                let mut last_id = 0;
                 loop {
                     tokio::select! {
                         _ = ha.drop_connection.notified() => {
@@ -92,7 +96,7 @@ async fn spawn_fake_ha(ha: Arc<FakeHa>) -> Url {
                             match frame {
                                 WsFrame::Text(msg) => {
                                     let msg: Value = serde_json::from_str(msg.as_str()).unwrap();
-                                    for reply in ha.reply(&msg) {
+                                    for reply in ha.reply(&msg, &mut last_id) {
                                         let auth_invalid = reply["type"] == "auth_invalid";
                                         let _ = ws.send(text(reply.clone())).await;
                                         if reply["type"] == "auth_ok"
@@ -151,9 +155,28 @@ fn fragmented_event(frame_size: usize) -> [Frame; 2] {
 
 impl FakeHa {
     /// Home Assistant's answers to a client message.
-    fn reply(&self, msg: &Value) -> Vec<Value> {
+    ///
+    /// As Home Assistant, a message id which isn't higher than the id of the last handled message
+    /// is rejected, and a message with an unknown command is not counted as handled.
+    fn reply(&self, msg: &Value, last_id: &mut u64) -> Vec<Value> {
         let id = msg.get("id").cloned().unwrap_or(Value::Null);
         let msg_type = msg.get("type").and_then(|v| v.as_str()).unwrap_or_default();
+        if msg_type != "auth" {
+            let msg_id = id.as_u64().unwrap_or_default();
+            if msg_id <= *last_id {
+                self.record(format!("msg:{msg_type}"));
+                self.record("id_reuse");
+                return vec![json!({
+                    "id": id,
+                    "type": "result",
+                    "success": false,
+                    "error": {"code": "id_reuse", "message": "Identifier values have to increase."}
+                })];
+            }
+            if self.knows(msg_type) {
+                *last_id = msg_id;
+            }
+        }
         match msg_type {
             "auth" => {
                 let token = msg
@@ -179,8 +202,21 @@ impl FakeHa {
                 self.record("msg:subscribe_events");
                 vec![json!({"id": id, "type": "result", "success": true, "result": null})]
             }
-            // The custom Unfolded Circle component is not installed, and everything else is
-            // not required to get connected.
+            "get_states" => {
+                self.record("msg:get_states");
+                vec![json!({"id": id, "type": "result", "success": true, "result": []})]
+            }
+            component_msg if self.knows(component_msg) => {
+                self.record(format!("msg:{component_msg}"));
+                let result = if component_msg == "unfoldedcircle/entities/states" {
+                    json!([])
+                } else {
+                    json!({"state": "ok"})
+                };
+                vec![json!({"id": id, "type": "result", "success": true, "result": result})]
+            }
+            // Without the custom Unfolded Circle component its messages are unknown, and
+            // everything else is not required to get connected.
             other => {
                 self.record(format!("msg:{other}"));
                 vec![json!({
@@ -190,6 +226,16 @@ impl FakeHa {
                     "error": {"code": "unknown_command", "message": "Unknown command."}
                 })]
             }
+        }
+    }
+}
+
+impl FakeHa {
+    /// Returns true if Home Assistant has a handler for the message type.
+    fn knows(&self, msg_type: &str) -> bool {
+        match msg_type {
+            "ping" | "subscribe_events" | "get_states" => true,
+            other => other.starts_with("unfoldedcircle/") && self.component.load(Ordering::SeqCst),
         }
     }
 }
@@ -268,6 +314,19 @@ impl Harness {
                 ws_id: WS_ID.to_string(),
                 event,
                 msg_data: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn remote_request(&self, request: R2Request, msg_data: Option<Value>) {
+        let _ = self
+            .controller
+            .send(R2RequestMsg {
+                ws_id: WS_ID.to_string(),
+                req_id: 1,
+                request,
+                msg_data,
             })
             .await
             .unwrap();
@@ -575,4 +634,77 @@ async fn ping_frame_heartbeat_keeps_the_connection_without_api_pings() {
     assert_eq!(h.ha.count("connect"), 1);
     assert_eq!(h.ha.count("msg:ping"), 0);
     assert_eq!(h.last_state().as_deref(), Some("CONNECTED"));
+}
+
+#[actix_web::test]
+async fn message_ids_increase_when_the_component_appears_on_an_open_connection() {
+    let h = Harness::start(|_| {}).await;
+    h.remote_event(R2Event::Connect).await;
+    h.wait_for_state("CONNECTED").await;
+    // The component is installed while the integration is connected, and the integration has
+    // not found it yet: it asks for the component again with the next states request.
+    h.ha.component.store(true, Ordering::SeqCst);
+
+    h.remote_request(R2Request::GetAvailableEntities, None)
+        .await;
+    wait_until(|| h.ha.count("msg:get_states") == 1, "states request").await;
+
+    assert_eq!(h.ha.count("msg:unfoldedcircle/info"), 2);
+    assert_eq!(h.ha.count("id_reuse"), 0, "log: {:?}", h.ha.log.lock());
+    assert_eq!(h.ha.count("connect"), 1);
+}
+
+#[actix_web::test]
+async fn component_messages_are_not_sent_without_the_component() {
+    let h = Harness::start(|settings| {
+        settings.hass.heartbeat.ping_frames = false;
+        settings.hass.heartbeat.interval = Duration::from_millis(100);
+        settings.hass.heartbeat.timeout = Duration::from_millis(300);
+    })
+    .await;
+    h.remote_event(R2Event::Connect).await;
+    h.wait_for_state("CONNECTED").await;
+
+    h.remote_request(
+        R2Request::SubscribeEvents,
+        Some(json!({"entity_ids": ["light.kitchen"]})),
+    )
+    .await;
+    // the subscription has reached the Home Assistant client after two more heartbeats
+    let pings = h.ha.count("msg:ping");
+    wait_until(|| h.ha.count("msg:ping") >= pings + 2, "heartbeat pings").await;
+
+    assert_eq!(h.ha.count("msg:unfoldedcircle/event/entities/subscribe"), 0);
+    assert_eq!(
+        h.ha.count("msg:unfoldedcircle/event/configure/subscribe"),
+        0
+    );
+    assert_eq!(h.ha.count("msg:subscribe_events"), 1);
+}
+
+#[actix_web::test]
+async fn subscribed_entities_are_sent_to_the_component() {
+    let h = Harness::start(|_| {}).await;
+    h.ha.component.store(true, Ordering::SeqCst);
+    h.remote_event(R2Event::Connect).await;
+    h.wait_for_state("CONNECTED").await;
+    wait_until(
+        || h.ha.count("msg:unfoldedcircle/event/entities/subscribe") == 1,
+        "entity subscription after connecting",
+    )
+    .await;
+
+    h.remote_request(
+        R2Request::SubscribeEvents,
+        Some(json!({"entity_ids": ["light.kitchen"]})),
+    )
+    .await;
+
+    wait_until(
+        || h.ha.count("msg:unfoldedcircle/event/entities/subscribe") == 2,
+        "entity subscription after a subscription of the Remote",
+    )
+    .await;
+    assert_eq!(h.ha.count("msg:subscribe_events"), 0);
+    assert_eq!(h.ha.count("id_reuse"), 0);
 }

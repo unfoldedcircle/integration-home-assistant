@@ -54,13 +54,14 @@ impl Handler<GetAvailableEntities> for HomeAssistantClient {
                 if let Some(sensor_display) = sensor_display {
                     act.set_sensor_display(sensor_display);
                 }
-                // Retrieve Home Assistant entities
-                let id = act.new_msg_id();
-
-                act.entity_states_id = Some(id);
                 // Try to subscribe again to custom events if not already done when
                 // GetAvailableEntities command is received from the remote
                 act.send_uc_info_command(ctx);
+                // Retrieve Home Assistant entities.
+                // The message id is taken after the info command was sent: Home Assistant only
+                // accepts increasing message ids.
+                let id = act.new_msg_id();
+                act.entity_states_id = Some(id);
                 if act.uc_ha_component {
                     // Retrieve the states of available entities (including subscribed entities)
                     // Available entities are defined on HA component side and should include

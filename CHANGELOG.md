@@ -12,6 +12,9 @@ _Changes in the next release_
 - The `action` parameter of the media-player `play_media` command was ignored: "play next" and "add to queue" didn't enqueue the media item.
 - An installation that was set up with driver version 0.2.0 to 0.5.0 gave up after 100 failed reconnect attempts to Home Assistant: the setup of these versions stored their default of 100 attempts. Stored 100 reconnect attempts are now read as unlimited, the default since version 0.5.1.
 - The values a user enters in the driver setup, including the Home Assistant access token, are no longer written to the log with the log level `debug`.
+- Home Assistant rejected a request for the entities with the error `id_reuse` if the Unfolded Circle component became available while the integration was connected: the integration closed the connection and reconnected. Requests are now sent with increasing message ids.
+- Without the Unfolded Circle component in Home Assistant, its subscription messages are no longer sent with every entity subscription of the Remote. Home Assistant answered each of them with an `unknown_command` error.
+- The toggle command of switch and light entities called the Home Assistant service `Toggle` instead of `toggle`. It worked because Home Assistant falls back to the lower-case service name.
 
 ### Changed
 - Development: plan work with OpenSpec and Architecture Decision Records.

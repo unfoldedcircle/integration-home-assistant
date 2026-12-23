@@ -41,7 +41,7 @@ pub(crate) fn handle_light(msg: &EntityCommand) -> Result<(String, Option<Value>
             ("turn_on".into(), Some(Value::Object(data)))
         }
         LightCommand::Off => ("turn_off".into(), None),
-        LightCommand::Toggle => ("Toggle".into(), None),
+        LightCommand::Toggle => ("toggle".into(), None),
     };
 
     Ok(result)
@@ -70,9 +70,31 @@ fn color_temp_percent_to_mired(
 
 #[cfg(test)]
 mod tests {
-    use crate::client::service::light::color_temp_percent_to_mired;
+    use crate::client::service::light::{color_temp_percent_to_mired, handle_light};
     use crate::errors::ServiceError;
     use rstest::rstest;
+    use uc_api::EntityType;
+    use uc_api::intg::EntityCommand;
+
+    #[rstest]
+    #[case("off", "turn_off")]
+    #[case("toggle", "toggle")]
+    fn command_without_parameters_is_mapped_to_the_home_assistant_service(
+        #[case] cmd_id: &str,
+        #[case] service: &str,
+    ) {
+        let cmd = EntityCommand {
+            device_id: None,
+            entity_type: EntityType::Light,
+            entity_id: "light.kitchen".into(),
+            cmd_id: cmd_id.into(),
+            params: None,
+        };
+
+        let result = handle_light(&cmd);
+
+        assert_eq!(result.unwrap(), (service.to_string(), None));
+    }
 
     #[test]
     fn color_temp_percent_to_mired_with_invalid_input_returns_err() {
