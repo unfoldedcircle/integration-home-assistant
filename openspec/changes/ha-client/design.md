@@ -231,14 +231,16 @@ Phases 1 and 2 are written at the same time; this is their seam.
 
 `core::link::Link` knows the life of a connection and nothing of JSON:
 
-- Inputs: `Opened`, `Authenticated`, `Usable`, `Rejected`, `Pong`, `Unreadable(kind)`, `Refused(what)`,
-  `PingQueued(bool)`, `CloseRequested`, `AttemptFailed(error)`, `Ended(reason of the transport)`, `Tick`.
-- Outputs: `SendPing`, `Close { code, reason }`, `Stop`, `Report(phase)`, `End(reason)`.
+- Inputs: `Opened`, `Authenticated`, `Usable`, `Rejected`, `Pong`, `Fault(ProtocolError)`, `CloseRequested`,
+  `AttemptFailed(error)`, `Ended(reason of the transport)`, `Tick`.
+- Outputs: `SendPing`, `Close { code, reason }`, `Report(phase)`, `End(reason)`, which also stops the transport.
 
-`core::Machine` (phase 3) feeds the events of the transport and the requests of the handle to both and
-turns their outputs into `SendText`, `SendBinary`, `Close`, `Stop`, `Resolve(request, result)` for a
-`request`, and `Emit(event)` for everything whose order matters (D6, D9). The layer tells it when a message is
-written, and only then it returns the next one (D5).
+`core::Machine` (phase 3) feeds the events of the transport and the commands of the handle to both and
+turns their outputs into `Send(message)`, a text or audio, `Close`, `Resolve { ticket, result }` for every
+command, `Emit(event)` for everything whose order matters (D6, D9), and `End(reason)`, the last one, which
+also says to stop the transport. The layer tells it when a message is written, and only then it returns the
+next one (D5). What the time has brought is done with every input and not only with a `Tick`: on a busy
+connection the tick could be late without an end.
 
 ### D5. Identifiers, requests and time limits
 
@@ -248,14 +250,17 @@ written, and only then it returns the next one (D5).
   from many tasks at once and checks the order at `fake-ha`, which answers `id_reuse` otherwise.
 - **What waits to be sent waits in the core.** The transport gets one message at a time: `send_text` and
   `send_binary` of it resolve when the message is written, and the next one follows then. At most 256 messages
-  wait, in their order; one more is refused with `Busy`.
+  wait, in their order; one more is refused with `Busy`. The few messages the client sends for itself, such as
+  a subscription, are added also then: a refused one would leave a connection that does not work.
 - **A `call_service` that waited 5 seconds is dropped**, with a warning in the log that names the service and the
   entity, not the data (HC-9). It is never sent late from this queue. Its identifier is left out, which Home
   Assistant accepts: identifiers have to rise, not to be complete. No other message is dropped, and the
   connection stays; whether it is dead is decided by the heartbeat, as today. The message that is being written
   cannot be taken back.
 - When the owner closes, what waits is handed over before the close frame, as today; the transport limits that
-  to the 5 seconds of its close.
+  to the 5 seconds of its close. So a call given just before a standby is not lost. If Home Assistant takes no data
+  at that moment, a call can arrive up to 10 seconds after it was given; today there is no limit but the close. When the client ends the connection itself (a rejected token, a protocol error,
+  the heartbeat), what waits is dropped.
 - At `u32::MAX` the connection ends as `Protocol`; the next one counts from 1. Unreachable in practice.
 - A request of the handle has a time limit that the caller names; there is no default, and M3 invents no
   limit for a message that has none today. When it is over, the caller gets `Timeout`, the entry is
@@ -332,7 +337,8 @@ is above 0 and the last `pong`, or the opening, is longer ago than it, the conne
 is sent, after `auth_ok`. Only `pong` counts. A ping that cannot be queued counts as sent. An interval of 0 is
 `Heartbeat::Off`: no tick. The difference: a tick before `auth_ok` sends no `ping`, since Home
 Assistant could answer it with `auth_invalid` and a good token would count as rejected (HC-3). The timeout still
-counts from the opening, so a silent peer is noticed as today.
+counts from the opening, so a silent peer is noticed as today. Only when a ping was left out, `auth_ok` counts as
+a sign of life: otherwise a slow authentication would end a healthy connection at the next tick.
 
 Nothing limits the time from the opening to "usable" except the heartbeat, as today (HC-4).
 
@@ -349,13 +355,16 @@ name of the Remote, its subscribed entities, the version of the driver and wheth
   unsubscription of one that exists. `Event::ComponentFound` when this happens on a connection that was
   usable already, so that the owner can read the states again.
 - `set_remote_name` and `set_subscribed_entities` of the handle renew the subscriptions as the living
-  requirements say, and only on a connection with the component (D-HA-2).
+  requirements say, and only on a connection with the component (D-HA-2). They are accepted in every phase, also
+  before `auth_ok`: without the component they are kept for the moment it is found. They are refused only when
+  a subscription has to be renewed and the queue is full; then nothing has changed.
 - `get_states(key, entity_ids)`: while the component is not found, `unfoldedcircle/info` first; then
   `unfoldedcircle/entities/states` with the identifiers and the name, or `get_states`, chosen by what is
-  known at that moment, as today. The answer is `Event::States { key, states }`, a list of
-  `EntityState { entity_id, state, attributes }`, on the event channel **in the order in which Home Assistant
-  sent it**. On a way of its own it could be read after a newer change of a state, and the old state would stay
-  on the Remote until the entity changes again. A newer request replaces one that waits, as today.
+  known at that moment, as today. A successful answer without a list is logged and is no event. The answer
+  is `Event::States { key, states }`, a list of `EntityState { entity_id, state, attributes }`, on the event
+  channel **in the order in which Home Assistant sent it**. On a way of its own it could be read after a newer change of a state, and the old state would stay
+  on the Remote until the entity changes again. A newer request replaces one that waits, as today;
+  the owner gets `StatesReplaced { key }` for the older one, so that nobody waits for its answer.
 - An event of a state subscription becomes `Event::StateChanged` with `entity_id`, `state`, `attributes` and
   `time_fired`; it is dropped without a new state, with an empty state or without a dot in the identifier.
   An event of the configuration subscription becomes `Event::ComponentEntities` with its list of states.
@@ -365,7 +374,8 @@ name of the Remote, its subscribed entities, the version of the driver and wheth
 1. before each states request, as today;
 2. when an event of `component_loaded` names `unfoldedcircle`;
 3. 5, 10, 20, 40, 80, 160 and 320 seconds after the request before, counted from the first one: seven
-   times in about 11 minutes, then no more.
+   times in about 11 minutes, then no more. These times are fixed by the first request: one for the reasons 1
+   or 2 neither moves the next repeat nor counts as one.
 
 Today that is 127 requests in the same 11 minutes, and 720 in every hour after. Item 2 covers a Home
 Assistant that is still starting when the driver connects, and a component that is installed and set up
@@ -379,16 +389,22 @@ Names may change in the implementation.
 
 | Call | Message | Used by |
 |---|---|---|
-| `connect(config) -> (HaClient, Events)` | The connection | M5, M8 (the check of the setup) |
+| `connect(config) -> Result<(HaClient, Events), ConfigError>` | The connection. An error is a setting the transport refuses, without an attempt | M5, M8 (the check of the setup) |
 | `get_states(key, …)`, answered on `Events` | `get_states`, `unfoldedcircle/entities/states` | M6 |
 | `call_service(domain, service, entity_id, data)` | `call_service`, not waited for (ADR 0003 item 5) | M7 |
 | `set_remote_name`, `set_subscribed_entities` | The subscriptions of the component | M6 |
 | `request(type, fields, timeout)` | Any request with a result | M7b, M7d, M9 |
 | `subscribe`, `unsubscribe`, `forget`, `send_audio` | D6 | M9 |
+| `new_key()` | None: the key for `get_states` and `subscribe` | M6, M9 |
 | `close()`, `closed()` | Close 1000; wait until the task is gone | M5, M10 |
 
+`get_states`, `call_service`, the setters, `subscribe` and `send_audio` return when their message has its place
+in the queue, or with the error if it was refused; a refused `subscribe` has no event. `request` and
+`unsubscribe` wait for the result of Home Assistant, within a limit that the caller names.
+
 `HaClient` is cheap to clone. `Events` is the one receiver of `Authenticated`, `Ready`, `ComponentFound`,
-`States`, `StateChanged`, `ComponentEntities`, `Subscription` and `Ended`, in the order they happened. Only
+`States`, `StatesReplaced`, `StateChanged`, `ComponentEntities`, `Subscription` and `Ended`, in the order they
+happened. Only
 `request` answers its caller directly: for what has no order towards the events, such as the display list, the
 pipelines and media.
 
@@ -403,22 +419,32 @@ whoever reads `Events`; if the queue makes that too late, M7d adds it to the eve
 ### D10. The Tokio layer
 
 One task owns the machine, the handle of the transport and its event stream. It waits for, in this order:
-a request of the handle, an event of the transport, the deadline of the machine. It gives each to the
-machine and executes the outputs.
+a close or the end of the owner, a request of the handle, the end of a write, a free place for an event, an
+event of the transport, the deadline of the machine. It gives each to the machine and executes the outputs.
 
 - **Inbox**: 64 requests of the handles. A call waits for a free place; `send_audio` does not.
 - **Events**: a channel of 64 to the owner. An event that does not fit stays with the task, and the task
   takes no further event of the transport until it fits; requests and the deadline go on. So a slow owner
   slows Home Assistant down and loses nothing. If it stays slow, the heartbeat fails or Home Assistant ends
-  the connection, and the owner reads the states again on the next one, as after every connect.
-- **Rule for the owner**: the code that reads `Events` does not wait for a `request` itself. With a full
-  channel the task does not read the answer either, and the request only ends with its time limit. The
+  the connection, and the owner reads the states again on the next one, as after every connect. An event that
+  comes from the owner or the time and not from the transport, a replaced states request or a subscription that
+  timed out, waits with the task as well; a new one of both is `Busy` while 16 events wait there, so that they
+  cannot become more and more.
+- **A dead connection while nobody reads**: the reason of the end is an event of the transport, which is not
+  taken then. So a failed write ends the connection at once while events wait, and the `ping` messages notice a
+  silent server. With ping frames or without a heartbeat, and with nothing to send, the end is noticed when the
+  owner reads again.
+- **Rule for the owner**: the code that reads `Events` does not wait for a `request` or an `unsubscribe` itself.
+  With a full channel the task does not read the answer either, and the request only ends with its time limit. The
   rustdoc of `Events` and of `request` says so. The states and the subscriptions do not have this problem,
   since their answers are events.
 - **Results** of `request` go through a `oneshot` of each call and never wait.
-- **End**: after `Stop` the task stops the transport and ends. The close handshake goes on in the
-  transport, at most 5 seconds. `close()` returns at once; `closed()` waits for the task. When every
-  `HaClient` is dropped, the task closes with 1000.
+- **End**: after `End` the task stops the transport and ends. The close handshake goes on in the
+  transport, at most 5 seconds. `close()` returns at once; `closed()` waits for the task, not for
+  the handshake. When every `HaClient` is dropped, or `Events` is, the task closes with 1000 as at `close()`:
+  without a reader nobody would learn of a change or of the end.
+- **`Ended`** needs no place in the channel: it has one of its own and is given after the events that fitted. So
+  the task can end while nobody reads. An event that had no place when the connection ended is dropped.
 - The layer holds no decision: a second test reads `client.rs` for the absence of `Instant::now()` outside
   the one place that feeds the machine.
 
@@ -429,8 +455,14 @@ today do: the transport takes an address only, so paused Tokio time is for the c
 
 `tracing`, with the address without user, query and fragment. The token type has no `Debug` or `Display`
 that shows it. With `trace_outgoing` a sent text is logged at debug, a message with `access_token` with
-its type only and a binary message with its size only; with `trace_incoming` a received text. The owner
+its type only and a binary message with its size only; without it the type of each sent message is logged at
+debug, as today. The end of a connection is an error after a failed heartbeat or a protocol error, a warning after
+a failed attempt, read or write, and else an information, as today. With `trace_incoming` a received text is logged. The owner
 sets both from `UC_HASS_MSG_TRACING` (M10).
+
+The client sees to its own log only. `tungstenite`, below the transport, writes every sent frame with its content
+to the `log` crate at trace, also the `auth` message. The driver has to keep the target `tungstenite` above
+trace, whatever level a user chooses (M10).
 
 ### D12. `fake-ha` and the tests of today
 
@@ -511,7 +543,7 @@ Failure Mode Analysis of the connection:
 - [The certificate is rejected] → `Unreachable(Tls)`, tried again as today. The kind lets the setup of M8
   say why.
 - [Wrong path or a proxy that answers with a status] → `Unreachable(Http(status))`, tried again as today.
-- [The connection opens and nothing follows] → Today and here: the heartbeat ends it after about three
+- [The connection opens and nothing follows] → Today and here: the heartbeat ends it after two to three
   intervals, never without a heartbeat.
 - [Home Assistant rejects the token] → One `auth`, close 1000, `Unauthorized`, no further message. The
   owner does not try again by itself (D-CL-10).
@@ -536,7 +568,8 @@ Failure Mode Analysis of the connection:
 - [An identifier is used twice] → Cannot happen: one counter, one sender (D5). An `id_reuse` of Home
   Assistant is the failed result of that request.
 - [The owner does not take events] → D10: nothing is lost before the connection is; then `Ended` is the
-  last event and the states are read again.
+  last event and the states are read again. Without `ping` messages and without something to send, the end is
+  noticed only when the owner reads again.
 - [The reader of the events waits for a `request` itself] → Against the rule in D10. Once the channel is full
   the request ends with `Timeout`, and the reader goes on: a delay, not a standstill for good.
 - [The network is lost for a while and comes back] → What the operating system has taken is delivered late, as
@@ -562,6 +595,22 @@ Trade-offs:
 - [The crate cannot reconnect] → The owner does. The tests of today about retrying are M5's.
 - [The simulation is wrong about `component_loaded`] → Its form comes from the source of Home Assistant; a
   check against a real server is a task.
+
+## Results
+
+**A real Home Assistant** (2026.12.2, without the component, reading only): `unfoldedcircle/info` is answered with
+`unknown_command`, `subscribe_events` for `component_loaded` is confirmed, and so is `unsubscribe_events` for it.
+The token was one of an administrator. That other users may subscribe is known from the source only
+(`auth/permissions/events.py:30-50`); a refusal would not end the connection, and the repeats would find the
+component.
+
+**Differences from the driver of today** that came up while building, besides the decisions below:
+
+- When two answers to the component request fail before the own subscription is confirmed, the driver of today can
+  subscribe to `state_changed` twice. The client subscribes once, as the living spec says.
+- A ping that was left out before `auth_ok` (D7): `auth_ok` counts as a sign of life then.
+- Only the log differs: a text that is no JSON is logged without its content, an answer to a states request without a
+  list and states that are left out are a warning.
 
 ## Migration Plan
 

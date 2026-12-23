@@ -41,6 +41,12 @@ as sent.
 - **WHEN** Home Assistant takes data again after 8 seconds
 - **THEN** the volume command is not sent, and a command given after that is
 
+#### Scenario: The driver closes the connection while a command waits
+
+- **GIVEN** a `call_service` that has waited less than 5 seconds
+- **WHEN** the driver closes the connection
+- **THEN** the driver sends the command before the close frame, for at most 5 seconds more
+
 ## MODIFIED Requirements
 
 ### Requirement: A component that becomes available later is found

@@ -158,3 +158,29 @@ async fn a_subscribed_remote_hears_what_a_user_chooses() {
     assert_eq!(names(&event["data"]), ["light.kitchen"]);
     assert_eq!(event.as_object().map(serde_json::Map::len), Some(1));
 }
+
+#[tokio::test]
+async fn loading_a_component_is_an_event_and_makes_no_messages_known() {
+    let ha = FakeHa::start().await;
+    let mut client = Client::connect(&ha).await;
+    let loaded = json!({"event_type": "component_loaded"});
+    let id = client.ask("subscribe_events", loaded).await;
+    assert_eq!(client.next().await, result_of(id, &Value::Null));
+    // Another type of event.
+    ha.set_state("light.kitchen", "on", json!({}));
+
+    ha.load_component("unfoldedcircle");
+    let event = client.event(id).await;
+    assert_eq!(event["event_type"], "component_loaded");
+    assert_eq!(event["data"], json!({"component": "unfoldedcircle"}));
+    for member in ["origin", "time_fired", "context"] {
+        assert!(!event[member].is_null(), "{member}");
+    }
+    let (code, _) = client.refused("unfoldedcircle/info", json!({})).await;
+    assert_eq!(code, "unknown_command");
+
+    ha.set_component(true);
+    client.ask("unfoldedcircle/info", json!({})).await;
+    assert_eq!(client.next().await["success"], true);
+    client.nothing_more().await;
+}

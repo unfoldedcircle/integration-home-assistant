@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpListener;
 use tokio::sync::{Notify, mpsc, watch};
+use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -396,7 +397,7 @@ impl State {
 }
 
 /// Takes connections until the handle is dropped.
-pub(crate) async fn listen(shared: Arc<Shared>, listener: TcpListener) {
+pub(crate) async fn listen(shared: Arc<Shared>, listener: TcpListener, tls: Option<TlsAcceptor>) {
     let mut stopped = shared.stopped.subscribe();
     loop {
         let stream = tokio::select! {
@@ -410,7 +411,17 @@ pub(crate) async fn listen(shared: Arc<Shared>, listener: TcpListener) {
         if refuse {
             shared.with(|state| state.record.push(0, Activity::Refused));
         } else {
-            tokio::spawn(connection(shared.clone(), stream));
+            let shared = shared.clone();
+            let Some(tls) = tls.clone() else {
+                tokio::spawn(connection(shared, stream));
+                continue;
+            };
+            tokio::spawn(async move {
+                // A client that does not trust the certificate ends here.
+                if let Ok(stream) = tls.accept(stream).await {
+                    connection(shared, stream).await;
+                }
+            });
         }
     }
 }

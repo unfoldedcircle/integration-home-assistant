@@ -100,6 +100,16 @@ impl FakeHa {
     }
 }
 
+fn event(event_type: &str, data: &Value, now: &str, context: &Value) -> Value {
+    json!({
+        "event_type": event_type,
+        "data": data,
+        "origin": "LOCAL",
+        "time_fired": now,
+        "context": context,
+    })
+}
+
 impl State {
     fn change(&mut self, entity_id: &str, new: Option<(&str, Value)>) {
         let old = self.entities.get(entity_id).cloned();
@@ -137,19 +147,11 @@ impl State {
             }
         };
         let data = json!({"entity_id": entity_id, "old_state": old, "new_state": new});
+        let event = event("state_changed", &data, &now, &context);
         for (connection, id, subscription) in self.subscriptions() {
             match subscription {
-                Subscription::Events(kind)
-                    if kind.as_deref().is_none_or(|kind| kind == "state_changed") =>
-                {
-                    let event = json!({
-                        "event_type": "state_changed",
-                        "data": data,
-                        "origin": "LOCAL",
-                        "time_fired": now,
-                        "context": context,
-                    });
-                    self.event(connection, id, &event);
+                Subscription::Events(kind) => {
+                    self.fired(connection, id, kind.as_deref(), &event);
                 }
                 // The component sends nothing but the data.
                 Subscription::Entities(entities) if entities.iter().any(|e| e == entity_id) => {
@@ -157,6 +159,25 @@ impl State {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Sends an event of Home Assistant to the clients that subscribed to it.
+    pub(crate) fn fire(&mut self, event_type: &str, data: &Value) {
+        let now = self.entities.now();
+        let context = self.entities.context();
+        let event = event(event_type, data, &now, &context);
+        for (connection, id, subscription) in self.subscriptions() {
+            if let Subscription::Events(kind) = subscription {
+                self.fired(connection, id, kind.as_deref(), &event);
+            }
+        }
+    }
+
+    /// Sends the event if the subscription is for its type, or for all.
+    fn fired(&self, connection: usize, id: u64, wanted: Option<&str>, event: &Value) {
+        if wanted.is_none_or(|wanted| event["event_type"] == wanted) {
+            self.event(connection, id, event);
         }
     }
 
