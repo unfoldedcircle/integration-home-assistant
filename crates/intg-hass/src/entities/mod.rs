@@ -5,17 +5,27 @@
 //! what it offers, the attributes it has and the services its commands call.
 
 mod button;
+mod climate;
+mod color;
+mod cover;
+mod light;
+mod select;
 mod switch;
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ha_client::{EntityState, Fields, HaClient};
 use serde_json::Value;
 use tokio::sync::watch;
 use tracing::info;
 use ucr_integration::Error;
-use ucr_integration::entity::{Button, CommandError, EntityHandle, Switch};
+use ucr_integration::entity::{
+    Button, Climate, CommandError, Cover, EntityHandle, Light, Select, Switch,
+};
 use ucr_integration::hub::EntityList;
+
+use light::ColorTempRange;
 
 /// Why an entity of a supported domain is not offered. The text is for the log.
 #[derive(Debug, PartialEq, Eq)]
@@ -37,6 +47,10 @@ impl From<Error> for LeftOut {
 #[derive(Debug, Clone)]
 pub(crate) enum Offered {
     Button(EntityHandle<Button>),
+    Climate(EntityHandle<Climate>),
+    Cover(EntityHandle<Cover>),
+    Light(EntityHandle<Light>),
+    Select(EntityHandle<Select>),
     Switch(EntityHandle<Switch>),
 }
 
@@ -45,6 +59,10 @@ impl Offered {
     pub(crate) async fn remove(&self) -> Result<(), Error> {
         match self {
             Self::Button(entity) => entity.remove().await,
+            Self::Climate(entity) => entity.remove().await,
+            Self::Cover(entity) => entity.remove().await,
+            Self::Light(entity) => entity.remove().await,
+            Self::Select(entity) => entity.remove().await,
             Self::Switch(entity) => entity.remove().await,
         }
     }
@@ -66,6 +84,17 @@ pub(crate) fn put(
         "button" | "input_button" | "scene" | "script" => {
             Offered::Button(list.put(button::convert(entity), button::Handler(commands))?)
         }
+        "climate" => {
+            Offered::Climate(list.put(climate::convert(entity), climate::Handler(commands))?)
+        }
+        "cover" => Offered::Cover(list.put(cover::convert(entity)?, cover::Handler(commands))?),
+        "light" => {
+            commands.keep_color_temp_range(entity);
+            Offered::Light(list.put(light::convert(entity)?, light::Handler(commands))?)
+        }
+        "select" | "input_select" => {
+            Offered::Select(list.put(select::convert(entity), select::Handler(commands))?)
+        }
         "switch" | "input_boolean" => {
             Offered::Switch(list.put(switch::convert(entity)?, switch::Handler(commands))?)
         }
@@ -85,14 +114,49 @@ fn name(entity: &EntityState) -> &str {
     name.and_then(Value::as_str).unwrap_or(&entity.entity_id)
 }
 
+/// The bits that say what an entity supports. 0 if they are not given.
+fn supported_features(attributes: &Fields) -> u64 {
+    let features = attributes.get("supported_features");
+    features.and_then(Value::as_u64).unwrap_or_default()
+}
+
 /// The way of a command to Home Assistant, over the connection of the moment. Cheap to clone.
 #[derive(Debug, Clone)]
-pub(crate) struct Commands(Arc<watch::Receiver<Option<HaClient>>>);
+pub(crate) struct Commands {
+    client: Arc<watch::Receiver<Option<HaClient>>>,
+    /// The colour temperatures of each light that has a range. A command needs them, and the
+    /// handler of an entity is the one of the first list that had it.
+    color_temp_ranges: Arc<Mutex<HashMap<String, ColorTempRange>>>,
+}
 
 impl Commands {
     /// `client` has the client of the connection while there is one that can be used.
     pub(crate) fn new(client: watch::Receiver<Option<HaClient>>) -> Self {
-        Self(Arc::new(client))
+        Self {
+            client: Arc::new(client),
+            color_temp_ranges: Arc::default(),
+        }
+    }
+
+    fn ranges(&self) -> MutexGuard<'_, HashMap<String, ColorTempRange>> {
+        let ranges = self.color_temp_ranges.lock();
+        ranges.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn keep_color_temp_range(&self, light: &EntityState) {
+        match ColorTempRange::read(&light.attributes) {
+            Some(range) => self.ranges().insert(light.entity_id.clone(), range),
+            None => self.ranges().remove(&light.entity_id),
+        };
+    }
+
+    fn color_temp_range(&self, entity_id: &str) -> Option<ColorTempRange> {
+        self.ranges().get(entity_id).copied()
+    }
+
+    /// Forgets what is only needed for entities that are offered.
+    pub(crate) fn retain(&self, offered: impl Fn(&str) -> bool) {
+        self.ranges().retain(|entity_id, _| offered(entity_id));
     }
 
     /// Calls a service of the domain of the entity, for the entity. It does not wait for what
@@ -103,7 +167,7 @@ impl Commands {
         service: &str,
         data: Option<Fields>,
     ) -> Result<(), CommandError> {
-        let client = self.0.borrow().clone();
+        let client = self.client.borrow().clone();
         let missing = || CommandError::ServiceUnavailable("Home Assistant is not connected".into());
         let client = client.ok_or_else(missing)?;
         info!("Calling {entity_id} service '{service}'");
