@@ -200,12 +200,16 @@ The following environment variables exist in addition to the configuration file:
 | Variable                     | Values               | Description                                                                                                 |
 |------------------------------|----------------------|-------------------------------------------------------------------------------------------------------------|
 | UC_CONFIG_HOME               | _directory path_     | Configuration directory to save the user configuration from the driver setup.<br>Default: current directory |
-| UC_DISABLE_MDNS_PUBLISH      | `true` / `false`     | Disables mDNS service advertisement.<br>Default: `false`                                                    |
+| UC_DISABLE_MDNS_PUBLISH      | `true` / `1`         | Disables mDNS service advertisement. Any other value doesn't disable it.<br>Default: not disabled          |
 | UC_USER_CFG_FILENAME         | _filename_           | JSON configuration filename for the user settings.<br>Default: `home-assistant.json`                        |
-| UC_DISABLE_CERT_VERIFICATION | `true` / `false`     | Disables certificate verification for the Home Assistant WS connection.<br>Default: `false`                 |
+| UC_DISABLE_CERT_VERIFICATION | `true` / `1`         | Disables certificate verification for the Home Assistant WS connection. Any other value doesn't disable it.<br>Default: not disabled |
 | UC_API_MSG_TRACING           | `all` / `in` / `out` | Enables incoming and outgoing WS Core-API message tracing<br>Default: no tracing                            |
 | UC_HASS_MSG_TRACING          | `all` / `in` / `out` | Enables incoming and outgoing Home Assistant WS message tracing<br>Default: no tracing                      |
 | UC_SETUP_TIMEOUT             | _seconds_            | Driver setup flow timeout. `0` disables the timeout for an unlimited setup duration.<br>Default: `300`      |
+
+⚠️ Message tracing is for debugging only: the messages are written to the log as they are sent and received,
+including secrets. The Core-API tracing shows the values entered in the driver setup, for example the Home Assistant
+access token.
 
 On the Unfolded Remote device, the integration is configured for the embedded runtime environment with several environment
 variables. Mainly `UC_DISABLE_MDNS_PUBLISH=true`, `UC_CONFIG_HOME` and some `UC_INTEGRATION_*` to listen on the local
@@ -290,6 +294,40 @@ Options:
   -h, --help                     Print help
   -V, --version                  Print version
 ```
+
+## Home Assistant voice command test tool
+
+The [bin/voice_command.rs](src/bin/voice_command.rs) tool is a CLI tool to test a voice command with a
+[Home Assistant Assist](#home-assistant-assist) pipeline, with the same code & logic as the HA integration for
+Remote Two/3. It is built with the `audio` feature, and attached to the
+[GitHub releases](https://github.com/unfoldedcircle/integration-home-assistant/releases) together with the `ha-test`
+tool.
+
+### Functionality
+
+1. Connect to the HA server and authenticate with the token
+2. Start an Assist pipeline run for the voice assistant entity
+3. Send the audio of a WAV file as voice command. The file must be mono, 8 or 16 kHz, 16-bit signed PCM.
+4. Log the events of the Assist pipeline, for example the recognized text and the response
+
+The debug log including HA message communication is printed to the console. The tool exits when the Assist pipeline
+has finished, at the latest after 30 seconds.
+
+### Parameters
+
+The HA WebSocket URL and the long-lived access token are provided as for the `ha-test` tool: in a
+`home-assistant.json` file in the current directory, or through command line parameters.
+
+| Parameter                     | Description                                                                 |
+|-------------------------------|-----------------------------------------------------------------------------|
+| `-u`, `--url`                 | Home Assistant WebSocket API URL (overrides home-assistant.json)             |
+| `-t`, `--token`               | Home Assistant long-lived access token (overrides home-assistant.json)      |
+| `-a`, `--audio-file`          | WAV file containing the voice command. Default: `voice_command.wav`          |
+| `-s`, `--speech-response`     | Request a speech response from the Assist pipeline                          |
+| `--disable-cert-validation`   | Disable SSL certificate verification (overrides home-assistant.json)        |
+| `-c`, `--connection-timeout`  | TCP connection timeout in seconds (overrides home-assistant.json)           |
+| `-r`, `--request-timeout`     | Request timeout in seconds (overrides home-assistant.json)                  |
+| `--trace-level`               | Message tracing for HA server communication: `in`, `out`, `all` (default), `none` |
 
 ## Contributing
 
