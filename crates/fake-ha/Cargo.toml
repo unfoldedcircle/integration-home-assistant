@@ -1,0 +1,30 @@
+[package]
+name = "fake-ha"
+version = "0.1.0"
+description = "A simulated Home Assistant for tests, with and without its Unfolded Circle component"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+# For tests only: other crates take it as a development dependency, never as a normal one.
+publish.workspace = true
+
+[dependencies]
+futures-util = { workspace = true, features = ["sink", "std"] }
+serde_json = { workspace = true }
+time = { workspace = true, features = ["macros", "formatting", "std"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+
+[dev-dependencies]
+time = { workspace = true, features = ["parsing"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+ucr-integration-testing = { workspace = true }
+# The released driver, for tests/legacy_driver.rs. Goes with crates/legacy at the cutover, and with it
+# actix and actix-web.
+uc-intg-hass = { path = "../legacy" }
+actix = "0.13"
+actix-web = { version = "4.11", default-features = false }
+
+[lints]
+workspace = true

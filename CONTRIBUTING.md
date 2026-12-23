@@ -46,6 +46,10 @@ With that out of the way, here's the process of creating a pull request and maki
     cargo test --locked --workspace --features uc-intg-hass/mdns-sd
     ```
 
+    - Tests that need a Home Assistant use the simulated one in [crates/fake-ha](crates/fake-ha). It follows Home
+      Assistant 2026.12.3 and the component hass-unfoldedcircle 2.3.6. If a newer version behaves differently,
+      change the simulation first.
+
 4. Make sure your changes make the lints pass:
     ```shell
     cargo clippy --locked --workspace --all-targets --features uc-intg-hass/mdns-sd,uc-intg-hass/audio -- -D warnings

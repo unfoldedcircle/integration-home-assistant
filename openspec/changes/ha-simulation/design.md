@@ -80,15 +80,15 @@ shared type would be on both sides and stay unseen.
 
 | Message | Answer and events |
 |---|---|
-| Connection | `auth_required` with `ha_version` at once. A first message that is not a correct `auth`: `auth_invalid`, or the end of the connection if it is not JSON |
-| `auth` | `auth_ok`, or `auth_invalid` with the message "Invalid access token or password" and the end of the connection |
+| Connection | On the path `/api/websocket`, else status 404. `auth_required` with `ha_version` at once. A first message that is not a correct `auth`: `auth_invalid`, or the end of the connection if it is not JSON |
+| `auth` | `auth_ok`, or `auth_invalid` with the message "Invalid access token or password" and the end of the connection. Another member, such as an `id`, is refused as well |
 | Every message | An `id` not above the last one: error `id_reuse`. An unknown type: error `unknown_command`, and the `id` does not count as used. A message without a usable `id` or `type`: error `invalid_format` |
 | `ping` | `pong` |
 | `subscribe_events` with `state_changed` | Result `null`; then an event for each change with `event_type`, `data` (`entity_id`, `old_state`, `new_state`), `origin`, `time_fired`, `context`. A removed entity has the `new_state` `null` |
-| `unsubscribe_events` | Result `null`, or `not_found` |
+| `unsubscribe_events` | Result `null`, or `not_found`. It also ends an open voice run: `run-end` follows |
 | `get_states` | Every entity with `entity_id`, `state`, `attributes`, `last_changed`, `last_reported`, `last_updated`, `context` |
-| `call_service` | Result with `context`; an unknown service, set by the test: `not_found` |
-| `config/entity_registry/list_for_display` | `entity_categories` and `entities`, each with `ei`, `pl` and, where set, `dp` and `tk` |
+| `call_service` | Result with `context`; an unknown service, set by the test: `not_found` with the members of a translation |
+| `config/entity_registry/list_for_display` | `entity_categories` and `entities`, each with `ei`, `lb`, `pl` and, where set, `dp` and `tk` |
 | `frontend/get_translations` | `resources` of the language, the category and the integrations asked for |
 | `unfoldedcircle/info` | Without the component: unknown. With it: `state` `CONNECTED`, `cat` `DEVICE`, `version` `1.0.0` |
 | `unfoldedcircle/event/entities/subscribe` | Result `null`; the listed entities are added to those chosen for the Remote, as below. Then at once one event with the `old_state` `null` for each media player in the list. Later an event for each change of a listed entity, with `data` only: **no `time_fired`** |
@@ -96,9 +96,9 @@ shared type would be on both sides and stay unseen.
 | `unfoldedcircle/event/entities/unsubscribe`, `…/configure/unsubscribe` | Result `null`, also for an unknown subscription |
 | `unfoldedcircle/entities/states` | An empty list of identifiers: every entity. Else the listed ones and those chosen for this `client_id`; the listed ones are added to the chosen ones, if Home Assistant knows the Remote. Unknown entities are left out |
 | `media_player/browse_media`, `media_player/search_media` | The item with one level of `children`, or `result` with a list; `entity_not_found`, `not_supported`; `invalid_format` if only one of content id and type is given |
-| `media_source/search_media` | `result` with a list, or `search_media_failed` |
+| `media_source/search_media` | `result` with a list, or `search_media_failed`, also for a search in all sources at once |
 | `assist_pipeline/pipeline/list` | `pipelines` and `preferred_pipeline` |
-| `assist_pipeline/run` | `pipeline-not-found`, or the result `null` and then the events of D6 |
+| `assist_pipeline/run` | `pipeline-not-found`; `validation-error` if the pipeline has no speech recognition, or no speech for a run to `tts`; or the result `null` and then the events of D6. Only runs that start with the stage `stt`, as those of the driver |
 | Binary message | Audio for the run with this handler; ignored for an unknown handler; an empty one ends the connection |
 
 Two corrections of the simulation of today: its answers of the component are not those of the component, and
@@ -132,15 +132,27 @@ the record up to there, instead of sleeping.
 
 ### D6. A voice run
 
-After the result, `run-start` with `pipeline`, `language`, `conversation_id` and `runner_data`
-(`stt_binary_handler_id`, `timeout`), then `stt-start`, and `stt-vad-start` with the first audio. The empty
-audio message ends listening: `stt-vad-end`, `stt-end`, `intent-start`, `intent-progress`, `intent-end`, and
-`tts-start` and `tts-end` if the run was asked to go on to `tts`. `run-end` is last.
+After the result, `run-start` with `pipeline`, `language`, `conversation_id`, `runner_data`
+(`stt_binary_handler_id`, `timeout`) and, for a run to `tts`, `tts_output` with the address of the speech; then
+`stt-start`, and `stt-vad-start` with the first audio (Home Assistant: after 0.3 s of speech). The speech ends in
+one of two ways:
 
-The test sets the recognised text, the answer and its type, the address of the speech, and a stage that fails:
-`error` with a code comes in the place of the rest, followed by `run-end`. At a timeout Home Assistant sends
-them the other way round, `run-end` and then `error` with the code `timeout`; the test can ask for that too. The
-handler numbers start at 1 on each connection and count up; the audio is recorded.
+- Home Assistant hears the silence: `stt-vad-end`, and the run goes on while the client still sends audio, which
+  is ignored. This is the normal case. The test says when.
+- The client ends the audio with the empty message before that. There is **no `stt-vad-end`**.
+
+Then `stt-end`, `intent-start`, `intent-progress`, `intent-end`, `tts-start` and `tts-end`, up to the stage the
+client asked for. An empty answer is not spoken. `run-end` is last.
+
+The test sets the recognised text, the answer and its type, the address of the speech, and a failure of the
+recognition of the speech or of the intent: `error` with a code comes in the place of the rest, followed by
+`run-end`. An empty recognised text is the error `stt-no-text-recognized`. A speech output that does not work has no
+event: Home Assistant refuses the request with `tts-not-supported`. At a timeout Home Assistant sends `run-end` and
+then `error` with the code `timeout`; the test can ask for that too. The handler numbers start at 1 on each
+connection and count up; the audio is recorded.
+
+A `conversation_id` of the client is kept, unless it has the form of Home Assistant's own identifiers and is not
+known.
 
 ### D7. Time
 
@@ -173,8 +185,49 @@ Nothing is missing: `TestRemote` connects on `/ws`, the only path the driver of 
 - Listens on `127.0.0.1` only.
 - The record and the messages waiting for a client have no limit: they live as long as one test. Home
   Assistant ends a connection with 4096 waiting messages; this is not simulated.
-- `expect`: 5 seconds.
+- `expect`: 5 seconds, in Tokio time.
+- Two tests wait for something that must not happen, and can only miss a mistake on a slow computer: a silent
+  server sends nothing (100 ms), and the driver of today does not try a rejected token again (400 ms).
 - Messages: the limits of `tokio-tungstenite` (64 MiB, 16 MiB for a frame).
+
+## Results
+
+**The driver of today (6.6).** It behaves with the simulation as its living specs say; the simulation did not
+have to be changed for it. One thing `legacy_driver.rs` shows is not in the specs: without the component, the Remote also
+gets the changes of entities it did not subscribe to. This is D-EC-11, decided with the baseline: the specs
+state only that a subscribed Remote gets the change, and the SDK sends it to no other.
+
+**A real server (7.1).** Compared on 2026-12-23 with Home Assistant 2026.12.2, reading only: the names and types
+of the members of the connection, `ping`, `get_states`, the display list, the translations, the pipelines,
+`subscribe_events`, `unsubscribe_events` and the top level of the media players, and the errors for an unknown
+message, an unknown member, an unknown subscription, an unknown pipeline and an unknown player. All members of
+the simulation are there with the same types, and the errors have the same codes. Differences:
+
+- The display list has the member `lb`, the labels, for every entity: added to the simulation, as an empty list.
+- It has more members for some entities (`ai`, `di`, `ec`, `en`, `hb`, `ic`, `np`). The driver does not read
+  them: left out.
+
+The comparison was made before the review below, which did not change the form of these answers.
+
+Not compared: the component, which is not installed there, a state change, a service call, a search and a voice
+run. They come from the sources only.
+
+**Review.** An independent review compared the crate with the sources again and found mistakes of the first
+version, all corrected with tests: the end of the speech (D6), the end of a run with its subscription, members
+missing in three voice events, an authentication and media requests that were checked too loosely, and a server
+that did not read while it was writing.
+
+**Not simulated**, and not used by the driver of today:
+
+- The WebSocket ping of Home Assistant every 55 s, and the end of a connection without an authentication within
+  10 s. A test drops or closes the connection itself.
+- Runs that do not start with the stage `stt`, services with a response, and the filters by domain of the
+  display list: refused with `invalid_format`.
+- A speech recognition with its own detection of the silence, which sends no `stt-vad-start`; the event
+  `intent-progress` with `tts_start_streaming` in a long answer.
+- After an unsubscription with a message of the component, `unsubscribe_events` for the same subscription still
+  succeeds in Home Assistant; here it is `not_found`.
+- The texts of `invalid_format` name the member, but not in the exact words of Home Assistant.
 
 ## Risks / Trade-offs
 

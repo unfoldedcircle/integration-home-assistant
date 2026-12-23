@@ -1163,6 +1163,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "fake-ha"
+version = "0.1.0"
+dependencies = [
+ "actix",
+ "actix-web",
+ "futures-util",
+ "serde_json",
+ "time",
+ "tokio",
+ "tokio-tungstenite",
+ "uc-intg-hass",
+ "ucr-integration-testing",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
