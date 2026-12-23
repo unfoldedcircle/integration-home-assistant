@@ -9,9 +9,12 @@ Also read [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 - **`main`** is the released driver and the release branch. Patch releases are made from it.
 - The driver implements the Integration API itself today (`src/server`, `src/controller`) and
   talks to Home Assistant over its WebSocket API (`src/client`).
-- The driver is planned to move to the Rust integration SDK
-  [`ucr-integration`](https://github.com/unfoldedcircle/integration-rust-sdk). The decision and its
-  plan are recorded as an ADR and a migration plan when that work starts.
+- The driver moves to the Rust integration SDK
+  [`ucr-integration`](https://github.com/unfoldedcircle/integration-rust-sdk), with Tokio and
+  without Actix ([ADR 0002](docs/adr/0002-move-the-driver-to-the-rust-integration-sdk.md),
+  [migration plan](docs/sdk-migration/PLAN.md)). The work happens on the long-lived branch
+  **`sdk-migration`**, as OpenSpec changes with deltas against the living specs.
+- The living specs in [`openspec/specs/`](openspec/specs/) state what the driver does.
 - An upgrade must not cost a user their setup: entity identifiers, the stored configuration and
   the identity in `driver.json` are a compatibility contract.
 

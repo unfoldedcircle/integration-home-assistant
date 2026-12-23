@@ -32,3 +32,4 @@ what is currently in force. See [docs/workflow.md](../workflow.md) and
 | ADR                            | Title                                                               | Status   |
 | ------------------------------ | ------------------------------------------------------------------- | -------- |
 | [0001](0001-adopt-openspec.md) | Adopt OpenSpec (`spec-driven-with-adr`) as the spec-driven workflow | Accepted |
+| [0002](0002-move-the-driver-to-the-rust-integration-sdk.md) | Move the driver to the Rust integration SDK, with Tokio and without Actix | Accepted |
