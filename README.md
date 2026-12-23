@@ -180,7 +180,7 @@ See [Docker image](./docker/README.md) for more information.
 
 ### Configuration
 
-- Optional read-only configuration file to override defaults: [configuration.yaml](configuration.yaml)
+- Optional read-only configuration file to override defaults: [configuration.yaml](crates/legacy/configuration.yaml)
 - User provided Home Integration server settings are written to `$UC_CONFIG_HOME/$UC_USER_CFG_FILENAME`
   once the driver setup flow is run.
 
@@ -219,18 +219,22 @@ interface only.
 
 If you don't have Rust installed yet: <https://www.rust-lang.org/tools/install>
 
+The repository is a Cargo workspace. The driver is the package `uc-intg-hass` in [crates/legacy](crates/legacy). It
+moves to the [Rust integration SDK](https://github.com/unfoldedcircle/integration-rust-sdk) in this workspace, see the
+[migration plan](docs/sdk-migration/PLAN.md).
+
 ### Build
 
 Without mDNS advertisement support:
 
 ```shell
-cargo build
+cargo build -p uc-intg-hass
 ```
 
 With [zeroconf](https://crates.io/crates/zeroconf) library, wrapping underlying ZeroConf/mDNS implementations such as
 Bonjour on macOS or Avahi on Linux:
 ```shell
-cargo build --features zeroconf
+cargo build -p uc-intg-hass --features zeroconf
 ```
 
 With pure Rust [mdns-sd](https://crates.io/crates/mdns-sd) library:
@@ -238,7 +242,7 @@ With pure Rust [mdns-sd](https://crates.io/crates/mdns-sd) library:
 ⚠️ Use at own risk, this library can cause package flooding with Apple devices in the same network!
 
 ```shell
-cargo build --features mdns-sd
+cargo build -p uc-intg-hass --features mdns-sd
 ```
 This will run on any platform, but with limited functionality (no IPv6 support) and potential incompatibilities.
 
@@ -246,12 +250,12 @@ This will run on any platform, but with limited functionality (no IPv6 support) 
 
 To start the integration driver:
 ```shell
-cargo run
+cargo run -p uc-intg-hass
 ```
 
 ## Home Assistant WebSocket API test tool
 
-The [bin/ha_test.rs](src/bin/ha_test.rs) tool is a simple CLI tool to test the Home Assistant WebSocket API connectivity
+The [bin/ha_test.rs](crates/legacy/src/bin/ha_test.rs) tool is a simple CLI tool to test the Home Assistant WebSocket API connectivity
 with the exact same code & logic as the HA integration for Remote Two/3.
 
 The main purpose of this tool is to troubleshoot connectivity issues from a PC. Linux and Windows x86 binaries
@@ -272,7 +276,7 @@ The debug log including HA message communication is printed to the console.
 - HA WebSocket URL. Default if not provided: `ws://homeassistant.local:8123/api/websocket`
 
 The configuration can either be provided in a `home-assistant.json` file in the current directory
-(see [./resources/home-assistant.json](resources/home-assistant.json) template), or through command line parameters.
+(see [home-assistant.json](crates/legacy/resources/home-assistant.json) template), or through command line parameters.
 
 
 ### Usage
@@ -297,7 +301,7 @@ Options:
 
 ## Home Assistant voice command test tool
 
-The [bin/voice_command.rs](src/bin/voice_command.rs) tool is a CLI tool to test a voice command with a
+The [bin/voice_command.rs](crates/legacy/src/bin/voice_command.rs) tool is a CLI tool to test a voice command with a
 [Home Assistant Assist](#home-assistant-assist) pipeline, with the same code & logic as the HA integration for
 Remote Two/3. It is built with the `audio` feature, and attached to the
 [GitHub releases](https://github.com/unfoldedcircle/integration-home-assistant/releases) together with the `ha-test`
@@ -348,10 +352,5 @@ See the [LICENSE](LICENSE) file for details.
 
 ### Project dependencies
 
-A license report of the projects dependencies can be generated with the
-[cargo-about](https://crates.io/crates/cargo-about) tool:
-
-```shell
-cargo install cargo-about
-cargo about generate about.hbs > integration-hass_licenses.html
-```
+The third-party software in the driver on the Rust integration SDK is listed with its licenses in
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for how the list is generated.

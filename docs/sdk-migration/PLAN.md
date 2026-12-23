@@ -5,7 +5,7 @@
 | **Status** | Accepted 2026-12-23 |
 | **Decision** | [ADR 0002](../adr/0002-move-the-driver-to-the-rust-integration-sdk.md) |
 | **Baseline** | Driver 0.20.0 with the fixes on `main` up to `aac289a`; living specs in [openspec/specs/](../../openspec/specs/) (19 capabilities, 350 requirements) |
-| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `3c1f9ac`; the spikes used `672ca83`), Tokio, no Actix |
+| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `ecdbc15`; the spikes used `672ca83`), Tokio, no Actix |
 | **Model** | The Rust rewrite of [integration-androidtv](https://github.com/unfoldedcircle/integration-androidtv/tree/rust) |
 
 This file is the method of the move: stages, order, gates and decisions. It is not an
@@ -107,7 +107,7 @@ command stays answered once it is sent (ADR 0003).
 
 | # | Needed | The case in this driver | Baseline | Needed by |
 |---|---|---|---|---|
-| P1 to P5 | Support for hubs, one request ([#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)): a device that is wanted while a Remote is awake, also without entities; a refresh by the driver before the available entities and the entity states are answered, at most 5 seconds; the whole list of entities in one step; a code for the reason when there are none; a view of the connected Remotes with host name, language, awake and subscribed entities | The entities are known only after connecting, and the states of before a standby are old. The host name is the `client_id` of every message to the Home Assistant component, the subscribed entities go to it with `unfoldedcircle/event/entities/subscribe` and `unfoldedcircle/entities/states`; the language is for the text values of sensors | `home-assistant-connection`, `entity-catalog`, D-EC-5, D-EC-15, D-CL-4, D-SE-8 | M5, M6, M7b |
+| P1 to P5 | Support for hubs, one request. **Done** ([#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)): a device that is wanted while a Remote is awake, also without entities; a refresh by the driver before the available entities and the entity states are answered, at most 5 seconds; the whole list of entities in one step; a code for the reason when there are none; a view of the connected Remotes with host name, language, awake and subscribed entities | The entities are known only after connecting, and the states of before a standby are old. The host name is the `client_id` of every message to the Home Assistant component, the subscribed entities go to it with `unfoldedcircle/event/entities/subscribe` and `unfoldedcircle/entities/states`; the language is for the text values of sensors | `home-assistant-connection`, `entity-catalog`, D-EC-5, D-EC-15, D-CL-4, D-SE-8 | M5, M6, M7b |
 | P6 | The `timeout` of a voice command, for the driver. **Done**: `VoiceSession::timeout()` ([#222](https://github.com/unfoldedcircle/integration-rust-sdk/issues/222)) | Forwarded to the Assist pipeline of Home Assistant | D-VA-7 | M9 |
 | P7 | The same `uc_api` tag in the SDK and in the driver. **Done**: v0.27.1 in both ([#221](https://github.com/unfoldedcircle/integration-rust-sdk/issues/221)) | The SDK had v0.27.0 | — | M1 |
 | P8 | A tagged release of `ucr-ws-client` with its Tokio client | The driver pins v0.3.0, the Actix client | — | M3 (pin by `rev` until then) |
@@ -221,6 +221,7 @@ Taken (maintainers, 2026-12-23; the dispositions of the baseline have the detail
 | 3 kB of memory for each offered entity; a command is answered once it is sent, as today | ADR 0003 |
 | The registry of the SDK is the only list of entities. A request for them waits up to 5 seconds for current ones; 503 with a code for the reason as long as none were ever loaded | ADR 0003, D-EC-5, D-EC-16 |
 | `disconnect_in_standby` goes, which changes D-CL-5: the driver always disconnects when no Remote is awake; a stored value is ignored | ADR 0003 |
+| `UC_INTEGRATION_INTERFACE` takes an IP address only, which changes D-DR-6: with a host name the driver ends with an error | The requirement changes with M10 |
 | The differences of the typed entities | Section 5.1 |
 
 Questions of this plan, decided with it:
@@ -251,9 +252,9 @@ Questions of this plan, decided with it:
 | Stage | State |
 |---|---|
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
-| 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 filed as [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230) |
+| 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | M1 `sdk-workspace` planned |
+| 3 Migration changes | M1 `sdk-workspace` implemented |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.

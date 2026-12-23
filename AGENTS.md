@@ -7,8 +7,10 @@ Also read [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 ## State of the project
 
 - **`main`** is the released driver and the release branch. Patch releases are made from it.
-- The driver implements the Integration API itself today (`src/server`, `src/controller`) and
-  talks to Home Assistant over its WebSocket API (`src/client`).
+- The repository is a Cargo workspace. `crates/legacy` is the released driver, moved unchanged: the
+  reference until the cutover, not changed on `sdk-migration` except by merges of `main`. It
+  implements the Integration API itself (`src/server`, `src/controller`) and talks to Home Assistant
+  over its WebSocket API (`src/client`).
 - The driver moves to the Rust integration SDK
   [`ucr-integration`](https://github.com/unfoldedcircle/integration-rust-sdk), with Tokio and
   without Actix ([ADR 0002](docs/adr/0002-move-the-driver-to-the-rust-integration-sdk.md),

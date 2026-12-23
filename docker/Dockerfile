@@ -1,14 +1,25 @@
-FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
+# syntax=docker/dockerfile:1
+# Build context: app/amd64 and app/arm64, each with the content of the driver archive for that
+# architecture. See build.sh and README.md.
+#
+# Nothing runs in the target platform, so an image for another architecture needs no emulation.
+
+# Only an empty directory is taken from this stage.
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171 AS files
+RUN mkdir /config
+
+# Debian 12 without a shell and a package manager: the C library the driver is built with, and the
+# certificate authorities. Raise it together with the image of the build (ADR 0004).
+FROM gcr.io/distroless/cc-debian12@sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa
+ARG TARGETARCH
 
 EXPOSE 8000
 EXPOSE 9443
 
-ARG CONFIG_PATH=/config
-ENV UC_CONFIG_HOME=$CONFIG_PATH
+ENV UC_CONFIG_HOME=/config
 
-RUN mkdir $CONFIG_PATH && chown 10000 $CONFIG_PATH
-
-RUN apt update && apt -y install ca-certificates && apt clean
+# A new volume at /config takes the owner of this directory.
+COPY --from=files --chown=10000:0 /config /config
 
 # for static configuration without driver setup flow:
 #ENV UC_HASS_URL=ws://hassio.local:8123/api/websocket
@@ -16,11 +27,11 @@ RUN apt update && apt -y install ca-certificates && apt clean
 
 WORKDIR /app
 
-COPY ./app /app
+COPY ./app/$TARGETARCH /app
 
 USER 10000
 
-VOLUME $CONFIG_PATH
+VOLUME /config
 
 CMD ["/app/uc-intg-hass"]
 

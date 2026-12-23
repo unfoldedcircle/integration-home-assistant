@@ -1,10 +1,5 @@
-[target.aarch64-unknown-linux-gnu]
-linker = "ucr2-aarch64-none-linux-gnu-gcc"
-rustflags = "-C target-cpu=cortex-a55"
-
-[target.arm-unknown-linux-gnueabihf]
-linker = "yio-arm-buildroot-linux-gnueabihf-gcc"
-rustflags = "-C target-cpu=arm1176jzf-s"
+# The build for the Remote sets its `target-cpu` itself: the arm64 container image has the same target
+# and must not have it (ADR 0004).
 
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "target-feature=+crt-static"]

@@ -13,7 +13,7 @@ the driver of today as a full release and as the image `latest`.
 
 - **A workspace.** The driver of today moves to `crates/legacy`, unchanged. It is built and tested,
   not released.
-- **A new driver crate** `crates/intg-hass` on `ucr-integration` at `3c1f9ac`: it starts, answers the
+- **A new driver crate** `crates/intg-hass` on `ucr-integration` at `ecdbc15`: it starts, answers the
   version and metadata requests, logs and stops. It has no entities, no setup flow and no
   connection to Home Assistant.
 - **Rules for the workspace**: lints, one release profile, the copyright header, and dependency
@@ -62,7 +62,7 @@ so a Remote that goes back to the released driver finds its setup unchanged.
 
 | Crate | Licence | Why |
 |---|---|---|
-| `ucr-integration` (git, `3c1f9ac`), feature `journald` | MIT OR Apache-2.0 | The SDK |
+| `ucr-integration` (git, `ecdbc15`), feature `journald` | MIT OR Apache-2.0 | The SDK |
 | `ucr-integration-testing` (git, the same revision), tests only | MIT OR Apache-2.0 | The simulated Remote |
 | `tokio` | MIT | Runtime |
 | `tracing` | MIT | Logging |
