@@ -6,6 +6,8 @@ members = [
     "crates/legacy",
     # The driver on the Rust integration SDK.
     "crates/intg-hass",
+    # A simulated Home Assistant, for tests only.
+    "crates/fake-ha",
 ]
 
 [workspace.package]
@@ -17,9 +19,12 @@ publish = false
 
 # The dependencies of the new crates; crates/legacy names its own.
 [workspace.dependencies]
+futures-util = { version = "0.3", default-features = false }
 rustls = { version = "0.23", default-features = false }
 serde_json = "1"
+time = { version = "0.3", default-features = false }
 tokio = "1"
+tokio-tungstenite = { version = "0.30", default-features = false }
 tracing = "0.1"
 # The SDK, pinned to a revision while it is unreleased (ADR 0002). Both crates together.
 ucr-integration = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "ecdbc15d5b57c83e15bc7ec86b0a38f49ecf6a81" }

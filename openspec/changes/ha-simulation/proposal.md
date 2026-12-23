@@ -53,5 +53,5 @@ Home Assistant 2026.12.3 and the component hass-unfoldedcircle 2.3.6. Their mess
 | `tokio-tungstenite` | MIT | The WebSocket server, as in the connection tests of today |
 | `futures-util` | MIT OR Apache-2.0 | Its streams |
 | `serde_json` | MIT OR Apache-2.0 | The messages |
-| `chrono` | MIT OR Apache-2.0 | The timestamps of Home Assistant |
+| `time` | MIT OR Apache-2.0 | The timestamps of Home Assistant, as in Android TV. Not `chrono`, which `uc_api` uses: it is unmaintained (RUSTSEC-2026-0543) |
 | `ucr-integration-testing`, `uc-intg-hass` (the driver of today), `actix`, `actix-web`, for its own tests only | MIT OR Apache-2.0; MPL-2.0; MIT OR Apache-2.0 | The test with the driver of today. They go with the cutover |
