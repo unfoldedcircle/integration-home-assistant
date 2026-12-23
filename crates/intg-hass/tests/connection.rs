@@ -1,181 +1,20 @@
 // Copyright (c) 2026 Unfolded Circle ApS, Markus Zehnder <markus.z@unfoldedcircle.com>
 // SPDX-License-Identifier: MPL-2.0
 
-//! When the driver connects to Home Assistant, and what a Remote sees of it: a simulated Remote on one
-//! side of the driver, a simulated Home Assistant on the other.
+//! When the driver connects to Home Assistant, and what a Remote sees of it.
 
-use std::net::{Ipv4Addr, SocketAddr};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+mod common;
+
 use std::time::Duration;
 
-use fake_ha::{Activity, Answer, End, FakeHa};
-use intg_hass::home_assistant::{ConnectionOptions, HomeAssistant};
-use intg_hass::metadata;
-use intg_hass::settings::{
-    ConnectionSettings, Environment, Settings, SettingsStore, parse_address,
+use common::{
+    Driver, QUIET, SWITCH, TOKEN, available, changed, count, event, refused, subscribe, switch_on,
 };
+use fake_ha::{Activity, Answer, End, FakeHa};
+use intg_hass::settings::ConnectionSettings;
 use serde_json::{Value, json};
 use tokio::time::Instant;
-use ucr_integration::Integration;
-use ucr_integration::entity::{CommandError, EntityHandle, Switch, SwitchCommand, SwitchState};
 use ucr_integration_testing::TestRemote;
-
-const TOKEN: &str = "test-token";
-const SWITCH: &str = "switch.desk_lamp";
-/// Long enough to see that nothing more happens, with the short delays of these tests.
-const QUIET: Duration = Duration::from_millis(500);
-
-/// A directory of a test, removed at its end.
-struct Directory(PathBuf);
-
-impl Directory {
-    fn new() -> Self {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("intg-hass-connection-{}-{number}", std::process::id());
-        let path = std::env::temp_dir().join(name);
-        std::fs::create_dir_all(&path).expect("a directory");
-        Self(path)
-    }
-
-    /// What the Remote provides.
-    fn provide(&self, token: &str) {
-        std::fs::write(self.0.join("ws-ha-api"), token).expect("written");
-    }
-
-    fn provide_address(&self, address: &str) {
-        std::fs::write(self.0.join("ws-ha-api-URL"), address).expect("written");
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Directory {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-struct Driver {
-    address: SocketAddr,
-    home_assistant: HomeAssistant,
-    tokens: Directory,
-}
-
-impl Driver {
-    /// The driver with short delays, and a token in its settings.
-    async fn start(ha: &FakeHa) -> Self {
-        Self::with(ha, TOKEN, |_| {}).await
-    }
-
-    async fn with(ha: &FakeHa, token: &str, change: impl FnOnce(&mut ConnectionSettings)) -> Self {
-        let mut connection = ConnectionSettings::default();
-        connection.reconnect.duration_ms = 100;
-        connection.reconnect.duration_max_ms = 200;
-        change(&mut connection);
-        let settings = Settings {
-            url: parse_address(&ha.url()).expect("an address"),
-            token: token.to_owned(),
-            connection,
-        };
-        let tokens = Directory::new();
-        let home = tokens.path().display().to_string();
-        let environment =
-            Environment::read(|name| (name == "UC_TOKENS_HOME").then(|| home.clone()));
-        let store = SettingsStore::new(tokens.path().join("settings.json"), environment);
-
-        let integration = Integration::builder(metadata().expect("valid metadata"))
-            .listen((Ipv4Addr::LOCALHOST, 0))
-            .mdns(false)
-            .bind()
-            .await
-            .expect("the driver binds");
-        let address = integration.local_addr();
-        let options = ConnectionOptions::default();
-        let home_assistant = HomeAssistant::start(&integration.handle(), store, settings, options)
-            .await
-            .expect("the driver runs");
-        tokio::spawn(integration.run());
-        Self {
-            address,
-            home_assistant,
-            tokens,
-        }
-    }
-
-    /// A Remote that asks to connect when it has connected, as every Remote does.
-    async fn remote(&self) -> TestRemote {
-        let remote = TestRemote::connect(self.address).await;
-        let mut remote = remote.expect("the Remote connects");
-        event(&mut remote, "connect").await;
-        remote
-    }
-
-    /// Loads one switch, whose commands go to Home Assistant.
-    async fn load_switch(&self) {
-        let home_assistant = self.home_assistant.clone();
-        let handler = move |_: EntityHandle<Switch>, _: SwitchCommand| {
-            let client = home_assistant.client();
-            async move {
-                let missing = || CommandError::ServiceUnavailable("not connected".into());
-                let client = client.ok_or_else(missing)?;
-                let sent = client.call_service("switch", "turn_on", SWITCH, None).await;
-                sent.map_err(|error| CommandError::Failed(error.to_string()))
-            }
-        };
-        let mut list = self.home_assistant.hub().entity_list();
-        let switch = Switch::entity(SWITCH, "Desk lamp").with_attributes(SwitchState::Off);
-        list.put(switch, handler).expect("a valid switch");
-        list.replace_all().await.expect("the driver runs");
-    }
-
-    /// Waits until the connection can be used.
-    async fn usable(&self) {
-        let usable = async {
-            while self.home_assistant.client().is_none() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        };
-        let usable = tokio::time::timeout(Duration::from_secs(5), usable);
-        usable.await.expect("a connection to Home Assistant");
-    }
-}
-
-fn count(ha: &FakeHa, activity: &Activity) -> usize {
-    let record = ha.record();
-    record.iter().filter(|e| e.activity == *activity).count()
-}
-
-async fn refused(ha: &FakeHa) {
-    ha.expect("an attempt", |entry| entry.activity == Activity::Refused)
-        .await;
-}
-
-async fn event(remote: &mut TestRemote, name: &str) {
-    remote.send_event(name, None).await.expect("sent");
-}
-
-async fn subscribe(remote: &mut TestRemote) {
-    let ids = json!({"entity_ids": [SWITCH]});
-    let answer = remote.request("subscribe_events", Some(ids)).await;
-    assert_eq!(answer.expect("an answer")["code"], 200);
-}
-
-fn switch_on() -> Option<Value> {
-    Some(json!({"entity_type": "switch", "entity_id": SWITCH, "cmd_id": "on"}))
-}
-
-/// The state of the switch in the next change.
-async fn changed(remote: &mut TestRemote) -> Value {
-    let change = remote
-        .expect_event("entity_change")
-        .await
-        .expect("a change");
-    change["msg_data"]["attributes"]["state"].clone()
-}
 
 #[tokio::test]
 async fn the_driver_connects_when_a_remote_does_and_not_before() {
@@ -221,11 +60,12 @@ async fn more_connect_requests_and_remotes_do_not_open_a_second_connection() {
 #[tokio::test]
 async fn a_lost_connection_is_made_again_and_the_entities_are_unavailable_meanwhile() {
     let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
     let driver = Driver::start(&ha).await;
     let mut remote = driver.remote().await;
     driver.usable().await;
-    driver.load_switch().await;
-    subscribe(&mut remote).await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
     ha.expect_client().await;
 
     ha.refuse_connections(true);
@@ -528,10 +368,11 @@ async fn the_connection_stays_while_another_remote_is_awake() {
 #[tokio::test]
 async fn the_command_that_wakes_the_remote_waits_for_the_connection() {
     let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
     let driver = Driver::start(&ha).await;
     let mut remote = driver.remote().await;
     driver.usable().await;
-    driver.load_switch().await;
+    available(&mut remote).await;
     ha.expect_client().await;
     event(&mut remote, "enter_standby").await;
     ha.expect_end().await;
@@ -554,10 +395,11 @@ async fn the_command_that_wakes_the_remote_waits_for_the_connection() {
 #[tokio::test]
 async fn a_command_is_refused_when_the_connection_takes_too_long() {
     let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
     let driver = Driver::start(&ha).await;
     let mut remote = driver.remote().await;
     driver.usable().await;
-    driver.load_switch().await;
+    available(&mut remote).await;
     ha.expect_client().await;
     event(&mut remote, "enter_standby").await;
     ha.expect_end().await;

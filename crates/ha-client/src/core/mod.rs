@@ -68,6 +68,11 @@ pub enum Event {
         /// When it happened, by the clock of Home Assistant.
         time_fired: Option<OffsetDateTime>,
     },
+    /// An entity was removed from Home Assistant, or has another identifier now.
+    Removed {
+        /// The identifier it had.
+        entity_id: String,
+    },
     /// A user has chosen the entities of the Remote in Home Assistant: these, with their states.
     ComponentEntities(Vec<EntityState>),
     /// Something happened with a [subscription](crate::HaClient::subscribe).
@@ -345,6 +350,7 @@ impl Machine {
             }
             Meaning::States { key, states } => Event::States { key, states },
             Meaning::Changed { entity, time_fired } => Event::StateChanged { entity, time_fired },
+            Meaning::Removed(entity_id) => Event::Removed { entity_id },
             Meaning::Entities(entities) => Event::ComponentEntities(entities),
             Meaning::Fault(fault) => return self.fault(fault, now, out),
         };
