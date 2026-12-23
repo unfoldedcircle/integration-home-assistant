@@ -254,7 +254,7 @@ cargo run
 The [bin/ha_test.rs](src/bin/ha_test.rs) tool is a simple CLI tool to test the Home Assistant WebSocket API connectivity
 with the exact same code & logic as the HA integration for Remote Two/3.
 
-The main purpose of this tool is to troubleshoot connectivity issues from a PC. Linux, macOS and Windows x86 binaries
+The main purpose of this tool is to troubleshoot connectivity issues from a PC. Linux and Windows x86 binaries
 are automatically built with a GitHub action and attached to [GitHub releases](https://github.com/unfoldedcircle/integration-home-assistant/releases).
 
 ### Functionality

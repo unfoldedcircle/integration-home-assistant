@@ -266,14 +266,15 @@ jobs:
             artifact2: "voice-command.exe",
             archive: "ha-test_Windows-x64.zip"
           }
-          - {
-            name: "ha-test macOS-x64",
-            target: "macOS-x64",
-            os: "macos-latest",
-            artifact: "ha-test",
-            artifact2: "voice-command",
-            archive: "ha-test_macOS-x64.tar.gz"
-          }
+          # Disabled: the hosted macOS runners are unreliable, and the release job waits for this build.
+          # - {
+          #   name: "ha-test macOS-x64",
+          #   target: "macOS-x64",
+          #   os: "macos-latest",
+          #   artifact: "ha-test",
+          #   artifact2: "voice-command",
+          #   archive: "ha-test_macOS-x64.tar.gz"
+          # }
 
     steps:
       - name: Checkout ${{ env.PROJECT_NAME}}

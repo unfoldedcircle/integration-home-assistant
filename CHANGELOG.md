@@ -26,6 +26,7 @@ _Changes in the next release_
 - Voice assistant: a failed intent recognition or text-to-speech in Home Assistant is reported with the error codes `INTENT_FAILED` and `TTS_FAILED` instead of `UNEXPECTED_ERROR`.
 
 ### Changed
+- The test tools `ha-test` and `voice-command` are no longer built for macOS: the GitHub macOS runners are unreliable. They can still be built from source.
 - Development: plan work with OpenSpec and Architecture Decision Records.
 - Update the `uc_api` crate to 0.27.1. The driver reports this version as its API version.
 - Media player: `media_position_updated_at` is converted from the clock of the Home Assistant server to the clock of
