@@ -298,13 +298,15 @@ NOT write their content into the stored file. When a connection is started is de
 
 ### Requirement: The driver declares that it takes connection data from the Remote
 
-The metadata of the driver SHALL list the feature `auth.external_tokens` as not required, so
-that a Remote knows it can provide the address and the token of a Home Assistant server.
+The metadata file of the driver, `driver.json`, SHALL list the feature `auth.external_tokens` as
+not required, so that a Remote on which the driver is installed knows that it can provide the
+address and the token of a Home Assistant server. The answer to a request for the driver metadata
+does not hold the features, as `driver-runtime` defines.
 
-#### Scenario: Metadata
+#### Scenario: Metadata file
 
-- **WHEN** a Remote asks for the metadata of the driver
-- **THEN** the features in the answer include `auth.external_tokens`, marked as not required
+- **WHEN** the metadata file of a release is read
+- **THEN** its features include `auth.external_tokens`, marked as not required
 
 ### Requirement: The driver identifier is hass
 
