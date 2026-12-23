@@ -93,6 +93,9 @@ pub struct HomeAssistantClient {
     entity_states_id: Option<u32>,
     /// Cached number entity states for command processing. Map: HA entity ID -> number state
     number_states: HashMap<String, entity::NumberState>,
+    /// Color temperature ranges of the lights, to convert a color temperature command.
+    /// Map: HA entity ID -> range in Kelvin
+    light_color_temp_ranges: HashMap<String, entity::ColorTempRange>,
     /// Display precisions of HA sensors, refreshed when retrieving the entity states.
     /// Map: HA entity ID -> display precision
     display_precisions: HashMap<String, u32>,
@@ -186,6 +189,7 @@ impl HomeAssistantClient {
             subscribe_uc_events_id: None,
             entity_states_id: None,
             number_states: Default::default(),
+            light_color_temp_ranges: Default::default(),
             display_precisions: Default::default(),
             sensor_translations: Default::default(),
             language: "en".to_string(),

@@ -33,6 +33,8 @@ The following HA entities are supported in the Unfolded Circle Remote:
   - Tilt features are planned, but not yet supported.
 - [Light](https://developers.home-assistant.io/docs/core/entity/light)
   - Supported: on/off, dimming, set color, set color temperature.
+  - The color temperature is read and set in Kelvin, within the range of each light. Requires Home Assistant 2022.11
+    or newer.
   - Color effects are not supported.
 - [Media player](https://developers.home-assistant.io/docs/core/entity/media-player)
   - Media browsing and searching (if supported by the entity) were added in version 0.16.0.

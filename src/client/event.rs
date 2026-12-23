@@ -13,7 +13,7 @@ use crate::client::model::{AssistPipelineEvent, Event};
 use crate::errors::ServiceError;
 use chrono::Utc;
 use log::{debug, info, warn};
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use std::time::Instant;
 
 impl HomeAssistantClient {
@@ -51,7 +51,12 @@ impl HomeAssistantClient {
         }
 
         let entity_change = match entity_type {
-            "light" => light_event_to_entity_change(event.data),
+            "light" => {
+                if let Some(ha_attr) = event.data.new_state.attributes.as_ref() {
+                    self.update_light_color_temp_range(&event.data.entity_id, ha_attr);
+                }
+                light_event_to_entity_change(event.data)
+            }
             "switch" | "input_boolean" => switch_event_to_entity_change(event.data),
             "button" | "input_button" | "scene" | "script" => {
                 // the button & script entity is stateless and the remote doesn't need to be notified when the button was pressed externally
@@ -104,6 +109,25 @@ impl HomeAssistantClient {
         });
 
         Ok(())
+    }
+
+    /// Keep the color temperature range of a light from its HA state attributes.
+    ///
+    /// The range is required to convert the color temperature percentage of a Remote command.
+    pub(super) fn update_light_color_temp_range(
+        &mut self,
+        entity_id: &str,
+        ha_attr: &Map<String, Value>,
+    ) {
+        match ColorTempRange::from_ha_attributes(ha_attr) {
+            Some(range) => {
+                self.light_color_temp_ranges
+                    .insert(entity_id.to_string(), range);
+            }
+            None => {
+                self.light_color_temp_ranges.remove(entity_id);
+            }
+        }
     }
 
     /// Update the cached number entity state with a new state from HA.

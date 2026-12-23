@@ -156,7 +156,10 @@ impl HomeAssistantClient {
                 EntityType::Switch => convert_switch_entity(entity_id, state, attr),
                 EntityType::Climate => convert_climate_entity(entity_id, state, attr),
                 EntityType::Cover => convert_cover_entity(entity_id, state, attr),
-                EntityType::Light => convert_light_entity(entity_id, state, attr),
+                EntityType::Light => {
+                    self.update_light_color_temp_range(&entity_id, attr);
+                    convert_light_entity(entity_id, state, attr)
+                }
                 EntityType::MediaPlayer => convert_media_player_entity(
                     &self.server,
                     entity_id,
