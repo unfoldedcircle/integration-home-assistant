@@ -293,11 +293,12 @@ For the event `run-end` the driver SHALL send the Remote an `assistant_event` of
 
 ### Requirement: An error of the pipeline is reported with a code of the Integration API
 
-For the event `error` the driver SHALL send the Remote an `assistant_event` of the type `error`
-with the message of Home Assistant and a code: `TIMEOUT` for `timeout`; `NO_TEXT_RECOGNIZED` for
+For the event `error` the driver SHALL send the Remote an `assistant_event` `error` with the
+message of Home Assistant and a code: `TIMEOUT` for `timeout`; `NO_TEXT_RECOGNIZED` for
 `stt-no-text-recognized`; `INVALID_AUDIO` for `stt-provider-unsupported-metadata`;
-`SERVICE_UNAVAILABLE` for `stt-provider-missing`, `intent-not-supported`, `tts-not-supported` and
-the wake word errors; `UNEXPECTED_ERROR` for `stt-stream-failed` and for a code it does not know.
+`INTENT_FAILED` for `intent-failed`; `TTS_FAILED` for `tts-failed`; `SERVICE_UNAVAILABLE` for
+`stt-provider-missing`, `intent-not-supported`, `tts-not-supported` and the wake word errors;
+`UNEXPECTED_ERROR` for every other code.
 
 #### Scenario: Nothing understood
 
@@ -308,6 +309,11 @@ the wake word errors; `UNEXPECTED_ERROR` for `stt-stream-failed` and for a code 
 
 - **WHEN** Home Assistant sends `error` with the code `timeout`
 - **THEN** the Remote gets `assistant_event` `error` with the code `TIMEOUT`
+
+#### Scenario: Intent failed
+
+- **WHEN** Home Assistant sends `error` with the code `intent-failed`
+- **THEN** the Remote gets `assistant_event` `error` with the code `INTENT_FAILED`
 
 #### Scenario: Unknown code
 

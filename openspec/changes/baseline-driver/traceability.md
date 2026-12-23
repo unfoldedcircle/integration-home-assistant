@@ -320,6 +320,7 @@ Source locations of this section refer to commit `df02102`.
 | A changed option and a changed list are reported | `src/client/event.rs:66`; `src/client/entity/select.rs:56-71`; its tests `test_select_event_to_entity_change`, `test_input_select_event_to_entity_change`; Integration API select entity (events: `state`, `current_option`, `options`) | D-SL-7 |
 | A select command calls the service of the same name | `src/client/service/select.rs:12-30`; `src/client/service/mod.rs:43-46`, `:64`, `:100-110`; HA core `homeassistant/components/select/services.py` and `homeassistant/components/input_select/services.py` at 2026.12.0 (the five services of both domains) | — |
 | The option and the cycle parameter are sent as service data | `src/client/service/select.rs:16-26`; Integration API select entity (commands: `option`, `cycle`); HA core `homeassistant/components/select/services.py` (`SelectServiceArgument.OPTION`, `SelectServiceArgument.CYCLE`) | D-SL-1, D-SL-2 |
+| The command select_option needs an option | In the commit of PR 165: `src/client/service/select.rs` (`SelectCommand::SelectOption`), its test `select_option_without_an_option_returns_bad_request`; a Home Assistant 2026.12.2 server on 2026-12-23 | D-SL-1 |
 | An unknown select command is rejected | `src/client/service/select.rs:13`; `src/client/mod.rs:909-918` | — |
 
 ## remote-entity
@@ -374,6 +375,7 @@ Assistant (`home-assistant/core`, tag `2026.12.0`), read on 2026-12-23.
 | The commands repeat and shuffle call repeat_set and shuffle_set | `src/client/service/media_player.rs:63-86`; HA core `components/media_player/services.py` (`REPEAT_SET`, `SHUFFLE_SET`) | — |
 | The commands for source and sound mode call the select services | `src/client/service/media_player.rs:126-151`; v0.3.0; v0.5.0 and PR 30 (the parameter `mode`) | — |
 | The command play_media calls play_media with the media identifier and type | `src/client/service/media_player.rs:152-165`, `:182`; its tests `play_media_cmd_maps_action_to_enqueue`, `play_media_cmd_without_action_omits_enqueue`; v0.16.0 and PR 88; HA core `components/media_player/const.py` (`MEDIA_PLAYER_PLAY_MEDIA_SCHEMA`) | D-MP-4 |
+| A play_media command without a media type is sent with an empty type | In the commit of PR 165: `src/client/service/media_player.rs` (`MediaPlayerCommand::PlayMedia`), its test `play_media_cmd_without_media_type_sends_an_empty_content_type`; a Home Assistant 2026.12.2 server on 2026-12-23 | D-MP-4 |
 | The action of play_media is sent as enqueue | `src/client/service/media_player.rs:166-181`; its tests `play_media_cmd_maps_action_to_enqueue`, `play_media_cmd_without_action_omits_enqueue`; PR 89, PR 148; HA core `components/media_player/const.py` (`MediaPlayerEnqueue`) | D-MP-5 |
 | Commands without a Home Assistant service are rejected | `src/client/service/media_player.rs:13`, `:50-54`, `:87-125`, `:185-190`; `src/client/mod.rs:909-918`; `src/server/ws/connection.rs:460-461`; #33 | D-MP-2, D-MP-9 |
 

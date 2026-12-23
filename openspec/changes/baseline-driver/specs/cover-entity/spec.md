@@ -138,14 +138,21 @@ without service data.
 
 ### Requirement: The position command sets the position of the cover
 
-The command `position` with the parameter `position`, a whole number from 0 to 100, SHALL call
-the Home Assistant service `set_cover_position` of the domain `cover` for the entity, with the
-service data `position` and that number, unchanged.
+The command `position` with the parameter `position`, a whole number from 0 to 100, also when it
+is written as `50.0`, SHALL call the Home Assistant service `set_cover_position` of the domain
+`cover` for the entity, with the service data `position` and that number. Without such a
+position the command SHALL be answered with the result code 400 `BAD_REQUEST`, and no service
+SHALL be called.
 
 #### Scenario: Half open
 
 - **WHEN** a Remote sends the command `position` with the parameter `position` 50 for `cover.living_room_blind`
 - **THEN** the driver calls the service `set_cover_position` with the service data `position` 50
+
+#### Scenario: No position
+
+- **WHEN** a Remote sends the command `position` without the parameter `position` for `cover.living_room_blind`
+- **THEN** the command is answered with 400 `BAD_REQUEST`, and nothing is sent to Home Assistant
 
 #### Scenario: Fully closed
 
