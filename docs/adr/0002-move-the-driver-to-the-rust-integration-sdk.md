@@ -5,6 +5,7 @@
 | **Status**     | Accepted                                                                     |
 | **Supersedes** | — (none)                                                                     |
 | **Date**       | 2026-12-23                                                                   |
+| **Amended**    | 2026-12-23: item 8, the release executable is linked to glibc (ADR 0004), not static musl |
 | **Deciders**   | integration-home-assistant maintainers                                       |
 | **Related**    | [migration plan](../sdk-migration/PLAN.md), [ADR 0001](0001-adopt-openspec.md) |
 
@@ -54,7 +55,8 @@ used** in the released driver after the move.
    does not fit, the answer is an issue or a change in the SDK, or a decision of the maintainers.
    Never a workaround in the driver. The final release waits for a released SDK.
 8. **The project setup follows integration-androidtv**: workspace lints, `tracing`, one crypto
-   provider, a static musl executable for the Remote, `cargo deny`, the version in the manifest.
+   provider, `cargo deny`, the version in the manifest. The release executable is the exception:
+   it is linked to glibc ([ADR 0004](0004-the-release-is-a-glibc-executable-built-on-debian-12.md)).
 
 Alternatives considered:
 
