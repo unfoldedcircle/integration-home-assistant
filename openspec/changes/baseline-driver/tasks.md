@@ -1,0 +1,60 @@
+# Tasks
+
+Each batch is one pull request: write the specs, add the rows to `traceability.md` and
+`dispositions.md`, run `npx @fission-ai/openspec@2.4.1 validate baseline-driver --strict`, review
+by a maintainer, decide every disposition marked "Open".
+
+## 1. Batch 1 — form
+
+- [x] 1.1 `proposal.md`, `design.md`, `adr.md`
+- [x] 1.2 Spec `driver-configuration`
+- [x] 1.3 Traceability and dispositions for `driver-configuration`
+- [x] 1.4 Review: the form of specs, traceability and dispositions is agreed; the list of capabilities and the batches are agreed (2026-12-23)
+- [x] 1.5 Dispositions D-DC-1 (Fix) and D-DC-3 (Keep) decided on 2026-12-23; D-DC-7 confirmed against the Core-API and the Home Assistant component
+
+## 2. Batch 2 — entities offered and setup
+
+- [ ] 2.1 Spec `entity-catalog`
+- [ ] 2.2 Spec `driver-setup`
+- [ ] 2.3 Traceability and dispositions
+- [ ] 2.4 Review
+
+## 3. Batch 3 — Home Assistant connection
+
+- [ ] 3.1 Spec `home-assistant-connection`, the WebSocket API at the wire, with the messages of the Home Assistant component
+- [ ] 3.2 Spec `connection-lifecycle`
+- [ ] 3.3 Traceability and dispositions
+- [ ] 3.4 Review
+
+## 4. Batch 4 — entity types 1
+
+- [ ] 4.1 Specs `switch-entity`, `button-entity`, `light-entity`, `cover-entity`, `climate-entity`
+- [ ] 4.2 Traceability and dispositions
+- [ ] 4.3 Review
+
+## 5. Batch 5 — entity types 2
+
+- [ ] 5.1 Specs `sensor-entity`, `number-entity`, `select-entity`, `remote-entity`
+- [ ] 5.2 Traceability and dispositions
+- [ ] 5.3 Review
+
+## 6. Batch 6 — media and voice
+
+- [ ] 6.1 Specs `media-player-entity`, `media-browsing`, `voice-assist`
+- [ ] 6.2 Traceability and dispositions
+- [ ] 6.3 Review
+
+## 7. Batch 7 — runtime and release
+
+- [ ] 7.1 Spec `driver-runtime`
+- [ ] 7.2 Spec `packaging-release`
+- [ ] 7.3 Traceability and dispositions
+- [ ] 7.4 Review
+
+## 8. Completion
+
+- [ ] 8.1 Every disposition is decided
+- [ ] 8.2 Every open issue and open pull request of the repository appears in `dispositions.md`
+- [ ] 8.3 `validate --changes --strict` passes
+- [ ] 8.4 `CHANGELOG.md`: no entry, nothing a user notices
+- [ ] 8.5 Every batch merged to `main`, then the change archived in a pull request of its own
