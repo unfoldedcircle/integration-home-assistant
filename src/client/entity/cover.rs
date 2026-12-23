@@ -75,9 +75,8 @@ pub(crate) fn convert_cover_entity(
     let name = HashMap::from([("en".into(), friendly_name.unwrap_or(&entity_id).into())]);
     let device_class = ha_attr.get("device_class").and_then(|v| v.as_str());
     let device_class = match device_class {
-        Some("blind") | Some("curtain") | Some("garage") | Some("shade") => {
-            device_class.map(|v| v.into())
-        }
+        Some("blind") | Some("curtain") | Some("door") | Some("garage") | Some("gate")
+        | Some("shade") | Some("window") => device_class.map(|v| v.into()),
         _ => None,
     };
 
@@ -166,8 +165,11 @@ mod tests {
     #[rstest]
     #[case("blind")]
     #[case("curtain")]
+    #[case("door")]
     #[case("garage")]
+    #[case("gate")]
     #[case("shade")]
+    #[case("window")]
     fn convert_cover_entity_with_supported_device_classes(#[case] device_class: &str) {
         let entity_id = format!("cover.{}_{}", device_class, "test");
         let state = "open".to_string();
@@ -185,8 +187,9 @@ mod tests {
     }
 
     #[rstest]
-    #[case("window")]
-    #[case("door")]
+    #[case("awning")]
+    #[case("damper")]
+    #[case("shutter")]
     #[case("invalid_class")]
     #[case("")]
     fn convert_cover_entity_with_unsupported_device_classes(#[case] device_class: &str) {

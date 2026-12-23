@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _Changes in the next release_
 
+### Added
+- Cover entities: the Home Assistant device classes `door`, `gate` and `window` are passed on to the Remote. They were offered as a cover without a device class.
+
 ### Fixed
 - The `action` parameter of the media-player `play_media` command was ignored: "play next" and "add to queue" didn't enqueue the media item.
 - An installation that was set up with driver version 0.2.0 to 0.5.0 gave up after 100 failed reconnect attempts to Home Assistant: the setup of these versions stored their default of 100 attempts. Stored 100 reconnect attempts are now read as unlimited, the default since version 0.5.1.
