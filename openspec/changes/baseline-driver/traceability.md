@@ -26,8 +26,8 @@ A requirement with a disposition rests on a quirk, or has a known defect next to
 | Stored reconnect settings | `src/configuration.rs:269-280` | — |
 | Stored heartbeat settings | `src/configuration.rs:293-308` | — |
 | A file of an earlier version is read | `src/configuration.rs:140-154`, `:259-267`, `:298-299`, `:361-369`; the first stored format in commit `32e8cf5` (v0.2.0); the test `user_configuration_of_an_early_version_is_read`, added with the fix of D-DC-1; v0.6.0 (`ping_frames`), v0.7.0 and #47 (`request_timeout`), v0.8.0 and #50 (`disconnect_in_standby`), v0.13.0 and PR 71 (`disable_cert_validation`) | D-DC-2 |
-| 100 reconnect attempts are read as no limit | `src/configuration.rs` (`LEGACY_RECONNECT_ATTEMPTS`, `check_cfg_values`) and its tests `reconnect_attempts_of_an_old_default_are_unlimited` and `user_configuration_of_an_early_version_is_read`, in the commit that fixed D-DC-1; v0.5.1 and #35 (the default became unlimited) | D-DC-1 |
-| A stored value is used as it is stored | `src/configuration.rs:366-369`; defaults changed in v0.5.1 and #35 (`reconnect.attempts` 100 to 0) and in v0.7.0 and #47 (`connection_timeout` 3 to 6) | D-DC-1, D-DC-1a |
+| 100 reconnect attempts are read as no limit | `src/configuration.rs` (`LEGACY_RECONNECT_ATTEMPTS`, `check_cfg_values`) and its tests `reconnect_attempts_of_an_old_default_are_unlimited` and `user_configuration_of_an_early_version_is_read`, in the commit that fixed D-DC-1; v0.5.1 and PR 35 (the default became unlimited) | D-DC-1 |
+| A stored value is used as it is stored | `src/configuration.rs:366-369`; defaults changed in v0.5.1 and PR 35 (`reconnect.attempts` 100 to 0) and in v0.7.0 and #47 (`connection_timeout` 3 to 6) | D-DC-1, D-DC-1a |
 | Reconnect and heartbeat settings out of range are replaced by the defaults | `src/configuration.rs:383-398`, `:282-291`, `:310-318` | — |
 | An address with an HTTP scheme is a WebSocket address | `src/configuration.rs:191-200`, `:245-257`, `:400`; its tests at `:474-520`; `src/controller/handler/setup.rs:673-686` | D-DC-8 |
 | A stored file that cannot be used does not stop the driver | `src/configuration.rs:339-354`, `:401-409`; its test at `:522-528` | D-DC-3 |
@@ -162,3 +162,88 @@ A requirement with a disposition rests on a quirk, or has a known defect next to
 | Defaults of the connection settings | `src/configuration.rs:157-171`, `:259-267`, `:282-291`, `:310-318` | D-CL-7, D-CL-8 |
 | What waits for Home Assistant ends with the connection | `src/client/ws_handler.rs:99-100`, `:128-129`, `:150-182`; `src/controller/handler/ha_connection.rs:145-164` | D-CL-17 |
 | The clock difference to Home Assistant outlives a connection | `src/controller/mod.rs:115-117`, `:148`; `src/controller/handler/ha_connection.rs:134`; `src/client/clock.rs:23-26`; `src/client/get_states.rs:164-170`; PR 141 | — |
+
+## switch-entity
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| A switch is offered with the feature toggle | `src/client/entity/switch.rs:45-73` (the feature at `:68`, no options at `:70`); `src/client/get_states.rs:154`; `README.md` "Supported Home Assistant entities"; Integration API `doc/entities/entity_switch.md` (features) | D-SW-2 |
+| The device class of a switch is outlet or switch | `src/client/entity/switch.rs:52-56`; Integration API `doc/entities/entity_switch.md` (device classes) | — |
+| The state of a switch is the Home Assistant state in upper case | `src/client/entity/switch.rs:15-26`; `src/client/event.rs:216-226`; `src/client/get_states.rs:218-224` (an entity that cannot be converted) | — |
+| A changed state of a switch is reported | `src/client/event.rs:55`, `:98-104`; `src/client/entity/switch.rs:28-43`; `src/client/mod.rs:487-493` (a change that cannot be converted is logged) | D-SW-3 |
+| The commands of a switch call the on, off and toggle services | `src/client/service/switch.rs:12-22`; `src/client/service/mod.rs:43-46`, `:53`, `:96-105` (the domain of the entity identifier); HA core `homeassistant/core.py` (`ServiceRegistry.async_call` looks a service up in lower case when the name as sent is not found) | D-SW-1 |
+| Another command for a switch is rejected | `src/client/service/switch.rs:13`; `src/client/mod.rs:905-914`; `src/controller/handler/r2_request.rs:277-281`; `src/server/ws/connection.rs:461` | — |
+
+## button-entity
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| A button is offered without features, device class and options | `src/client/entity/button.rs:12-41` (`:32`, `:36`, `:38`); `src/client/get_states.rs:115-125`, `:153`; `README.md` "Supported Home Assistant entities" (the domains mapped to a button); Integration API `doc/entities/entity_button.md`; v0.4.0 and PR 20 (scripts), v0.5.0, #29 and PR 32 (scenes) | D-BT-3 |
+| A button is available unless Home Assistant says it is unavailable | `src/client/entity/button.rs:20-26`; its test `convert_button_sets_state_attribute`; v0.19.2 and PR 129 | — |
+| No change is reported for a button | `src/client/event.rs:56-59`; Integration API `doc/entities/entity_button.md` ("Events: None") | D-BT-1 |
+| Push presses a button or an input button | `src/client/service/button.rs:12-27` (`:19`); its test `other_entities_use_press_service`; `src/client/service/mod.rs:43-46`, `:52`, `:96-105` | D-BT-4 |
+| Push activates a scene | `src/client/service/button.rs:18`; its tests `scene_entities_use_turn_on_service`, `scene_entity_with_multiple_dots_uses_turn_on`; v0.5.0, #29 and PR 32 | — |
+| Push runs a script by the service of its name | `src/client/service/button.rs:17`; its test `script_entities_use_script_name_as_service`; v0.4.0 and PR 20; #19 | D-BT-2 |
+| Another command for a button is rejected | `src/client/service/button.rs:13`; its tests `invalid_command_returns_error`, `push_command_is_case_sensitive`; `src/client/mod.rs:905-914`; `src/server/ws/connection.rs:461` | — |
+
+## light-entity
+
+"Integration API light" is the document `doc/entities/entity_light.md` of `unfoldedcircle/core-api`.
+"HA core" is the source of Home Assistant (`home-assistant/core`, branch `dev`), read on 2026-12-23.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| The features of a light follow its supported colour modes | `src/client/entity/light.rs:150-185`, `:200`; its tests `convert_light_entity_with_brightness_only`, `convert_light_entity_with_color_temperature`, `convert_light_entity_with_color_modes`, `convert_light_entity_with_all_color_modes`, `convert_light_entity_no_color_modes`, `convert_light_entity_empty_color_modes`, `convert_light_entity_invalid_color_modes`, `convert_light_entity_mixed_brightness_and_color`; Integration API light, "Features" | D-LT-5 |
+| A light has no device class and no options | `src/client/entity/light.rs:187`, `:192-204`; its test `convert_light_entity_structure`; Integration API light, "Options"; #8 | D-LT-3 |
+| The state of a light is its state in Home Assistant | `src/client/entity/light.rs:22-24`; `src/client/event.rs:216-226`; the test `convert_light_entity_all_states` | — |
+| The brightness is the brightness of Home Assistant | `src/client/entity/light.rs:26-33`; the test `convert_light_entity_with_brightness_attribute` | — |
+| Hue and saturation are taken from the colour of Home Assistant | `src/client/entity/light.rs:60-77`, `:222-250`; the test `convert_light_entity_with_color_attributes`; v0.7.0, #7 and PR 45 | D-LT-8 |
+| Without hs_color the colour is converted from xy or rgb | `src/client/entity/light.rs:64-77`, `:265-289`, `:304-329`; `src/util/color.rs:25-108`, `:196-226`; the tests `test_color_xy_to_hs` and `test_color_rgb_to_hsv` in `src/util/color.rs`; v0.7.0, #7 and PR 45 | D-LT-8 |
+| The colour temperature is a percentage of the range of the light | At commit `969f316` (PR 159): `src/client/entity/light.rs:40-49`, `:104-187`; its tests `color_temp_kelvin_to_percent_returns_scaled_values`, `color_temp_kelvin_to_percent_limits_a_value_outside_the_range`, `convert_light_entity_with_color_temp_attributes`, `convert_light_entity_which_is_off_has_no_color_temperature`; Integration API light entity (`color_temperature`: 0 coldest, 100 warmest); a Home Assistant 2026.12.2 server on 2026-12-23 | D-LT-1 |
+| A light without a range has the range from 2000 to 6535 kelvin | At commit `969f316` (PR 159): `src/client/entity/light.rs:114-144`; `src/client/service/light.rs:38-42`; its tests `color_temp_range_is_read_from_the_light_attributes`, `convert_light_entity_without_a_color_temp_range_uses_the_default_range`, `color_temperature_of_a_light_without_a_known_range_uses_the_default_range`; HA core `homeassistant/components/light/const.py` (`DEFAULT_MIN_KELVIN`, `DEFAULT_MAX_KELVIN`) | D-LT-9 |
+| Other colour modes give no colour | `src/client/entity/light.rs:36-39`, `:78-90` | D-LT-5 |
+| A change of a light is reported with its state and attributes | `src/client/event.rs:53-54`, `:100-104`; `src/client/entity/light.rs:96-111`, `:189-190`; `src/client/get_states.rs:157` | D-LT-10 |
+| A light with values that cannot be converted is not offered and not reported | `src/client/event.rs:216-226`; `src/client/entity/light.rs:118-123`, `:227-240`, `:270-274`, `:309-313`; `src/client/get_states.rs:218-224`; `src/client/mod.rs:489-493`; the test `color_temp_mired_to_percent_with_invalid_min_max_mireds_returns_err` | D-LT-9 |
+| The command on calls turn_on | `src/client/service/light.rs:16-18`, `:41`; `src/client/service/mod.rs:43-46`, `:56`, `:95-108`; `src/client/model.rs:74-83`; Integration API light, "Commands" | D-LT-6, D-LT-11 |
+| The brightness of the command on is passed on | `src/client/service/light.rs:19-23` | D-LT-6 |
+| The colour of the command on is sent as hs_color | `src/client/service/light.rs:34-39` | D-LT-6, D-LT-8 |
+| The colour temperature of the command on is sent in kelvin | At commit `969f316` (PR 159): `src/client/service/light.rs:20-46`; `src/client/service/mod.rs:56-61`; `src/client/event.rs:53-58`, `:114-131`; `src/client/get_states.rs:159-162`; its tests `color_temperature_is_set_in_kelvin_within_the_range_of_the_light`, `color_temperature_above_100_percent_returns_err`, `brightness_and_color_temperature_are_set_with_one_call`; #9; a Home Assistant 2026.12.2 server on 2026-12-23 | D-LT-1, D-LT-2, D-LT-6 |
+| The command off calls turn_off | `src/client/service/light.rs:43`; `src/client/model.rs:80-81` | — |
+| The command toggle calls the toggle service | `src/client/service/light.rs:44`; HA core `homeassistant/core.py` (`ServiceRegistry.async_call` looks a service up in lower case when it is not found as given) | D-LT-7 |
+| Another command is rejected | `src/client/service/light.rs:13`; `src/client/mod.rs:905-914`; `src/server/ws/connection.rs:460-461` | — |
+
+## cover-entity
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| A Home Assistant cover is offered as a cover without options | `src/client/entity/cover.rs:69-120` (no options at `:117`); `src/client/get_states.rs:156`; its tests `convert_cover_entity_basic`, `convert_cover_entity_structure`; `README.md` "Supported Home Assistant entities" | — |
+| The features of a cover follow what the Home Assistant cover supports | `src/client/entity/cover.rs:14-22`, `:84-102`; its tests `convert_cover_entity_with_open_feature`, `…_close_feature`, `…_stop_feature`, `…_position_feature`, `…_all_features`, `…_partial_features`, `convert_cover_entity_no_features`, `…_missing_supported_features`, `…_invalid_supported_features`; Integration API `doc/entities/entity_cover.md` (features); #6 | D-CV-1 |
+| The device class of a cover is taken over for seven classes | `src/client/entity/cover.rs:76-82`; its tests `convert_cover_entity_with_supported_device_classes`, `convert_cover_entity_with_unsupported_device_classes`; Integration API `doc/entities/entity_cover.md` (device classes) | D-CV-2 |
+| The state of a cover is the Home Assistant state in upper case | `src/client/entity/cover.rs:31-35`; `src/client/event.rs:216-226`; its test `convert_cover_entity_all_states` | D-CV-4 |
+| The position of a cover is the current position of Home Assistant | `src/client/entity/cover.rs:38-40`; its tests `convert_cover_entity_with_position_attributes`, `convert_cover_entity_with_invalid_position_attributes`; Integration API `doc/entities/entity_cover.md` (attributes: 0 closed, 100 open) | — |
+| The tilt position of a cover is reported | `src/client/entity/cover.rs:41-46`; its tests `convert_cover_entity_with_tilt_position_attributes`, `convert_cover_entity_with_both_position_attributes`, `convert_cover_entity_with_invalid_position_attributes` | D-CV-5 |
+| A change of a cover is reported with its state and positions | `src/client/event.rs:60`, `:98-104`; `src/client/entity/cover.rs:52-67`; `src/client/mod.rs:487-493` | D-SW-3 |
+| Open, close and stop call the cover services | `src/client/service/cover.rs:16-18`; its test `simple_commands_return_proper_service_call`; `src/client/service/mod.rs:43-46`, `:55`, `:96-105` | — |
+| The position command sets the position of the cover | `src/client/service/cover.rs:19-27`; its test `position_cmd_with_valid_position_returns_proper_request` | D-CV-3 |
+| Another command for a cover is rejected | `src/client/service/cover.rs:13`, `:27`; its test `invalid_command_returns_error`; `src/client/mod.rs:905-914`; `src/server/ws/connection.rs:461`; #6; `README.md` "Supported Home Assistant entities" ("Tilt features are planned, but not yet supported") | D-CV-1 |
+
+## climate-entity
+
+"Integration API climate entity" is `doc/entities/entity_climate.md` of `unfoldedcircle/core-api`, read on 2026-12-23.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| A climate entity is offered whatever its state is | `src/client/get_states.rs:155`; `src/client/entity/climate.rs:27-65` (no state is an error), `:84-165` (`:152`, `:156`, `:158-162`); the tests `convert_climate_entity_basic`, `convert_climate_entity_all_states`, `convert_climate_entity_no_options`, `convert_climate_entity_structure`; `README.md` "Supported Home Assistant entities"; v0.1.0 (commit `a3020b5`) | D-CM-8 |
+| The modes of the Home Assistant entity give the features on_off, heat and cool | `src/client/entity/climate.rs:99-113`; the tests `convert_climate_entity_hvac_mode_features`, `convert_climate_entity_all_hvac_modes`, `convert_climate_entity_no_hvac_modes`, `convert_climate_entity_invalid_hvac_modes`; Integration API climate entity "Features"; #11 | D-CM-1, D-CM-2 |
+| The feature target_temperature follows the supported features | `src/client/entity/climate.rs:16-18`, `:93-96`, `:115-122`; the tests `convert_climate_entity_with_target_temperature_feature`, `convert_climate_entity_missing_supported_features`, `convert_climate_entity_invalid_supported_features`, `convert_climate_entity_with_target_temperature_range_feature` | D-CM-9 |
+| The feature current_temperature follows the reported value | `src/client/entity/climate.rs:124-127`; `src/util/json.rs:89-91`; the tests `convert_climate_entity_with_current_temperature`, `convert_climate_entity_current_temperature_not_float`; #12 | D-CM-7 |
+| The temperature range and step of Home Assistant are the options | `src/client/entity/climate.rs:129-139`, `:158-162`; `src/util/json.rs:93-98`; the tests `convert_climate_entity_with_temperature_options`, `convert_climate_entity_partial_options`, `convert_climate_entity_no_options`; Integration API climate entity "Options"; #12 | D-CM-3, D-CM-4, D-CM-5 |
+| The state is the mode of the Home Assistant entity | `src/client/entity/climate.rs:34-45`; the tests `convert_climate_entity_all_states`, `climate_event_heat`, `climate_event_off`; Integration API climate entity "States" | D-CM-8, D-CM-13 |
+| Temperatures are reported as Home Assistant gives them | `src/client/entity/climate.rs:47-55`; `src/util/json.rs:21-49`; the tests `climate_event_heat`, `climate_event_off`, `convert_climate_entity_with_attributes` | D-CM-1, D-CM-4, D-CM-9, D-CM-10 |
+| Each state change of Home Assistant is reported with state and temperatures | `src/client/event.rs:80`, `:100-104`; `src/client/entity/climate.rs:67-82`; `src/client/model.rs:100-110` | D-CM-12 |
+| The commands on and off call the services of the same meaning | `src/client/service/climate.rs:17-18`; `src/client/service/mod.rs:43-46`, `:54`, `:96-108`; the tests `turn_on`, `turn_off` | — |
+| The command hvac_mode sets the mode of the Home Assistant entity | `src/client/service/climate.rs:19-32`, `:45`; the test `hvac_mode`; commit `ec7f85e` ("fix: climate cmd set_hvac_mode"); Integration API climate entity "Commands" | D-CM-2, D-CM-6 |
+| A hvac_mode command without a valid mode is rejected | `src/client/service/climate.rs:21-39`; `src/client/mod.rs:919-925`; `src/server/ws/connection.rs:460-461` | — |
+| The command target_temperature sets the target temperature | `src/client/service/climate.rs:47-53`; the test `set_temperature` | D-CM-4, D-CM-11 |
+| A target_temperature command without a number is rejected | `src/client/service/climate.rs:48-58`; `src/client/mod.rs:919-925`; `src/server/ws/connection.rs:460-461` | — |
+| Any other command is rejected | `src/client/service/climate.rs:14`; `src/client/mod.rs:905-914`; `src/server/ws/connection.rs:460-461`; #26 (the message in a log of a Remote) | D-CM-1, D-CM-9 |

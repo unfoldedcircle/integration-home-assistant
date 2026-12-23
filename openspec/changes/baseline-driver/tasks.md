@@ -28,9 +28,9 @@ by a maintainer, decide every disposition marked "Open".
 
 ## 4. Batch 4 — entity types 1
 
-- [ ] 4.1 Specs `switch-entity`, `button-entity`, `light-entity`, `cover-entity`, `climate-entity`
-- [ ] 4.2 Traceability and dispositions
-- [ ] 4.3 Review
+- [x] 4.1 Specs `switch-entity`, `button-entity`, `light-entity`, `cover-entity`, `climate-entity`
+- [x] 4.2 Traceability and dispositions
+- [x] 4.3 Review; the open dispositions were decided as proposed on 2026-12-23: D-LT-6, D-CM-2, D-CM-3, D-CM-4, D-CM-6; D-CV-2 and D-LT-2 were decided and fixed the same day
 
 ## 5. Batch 5 — entity types 2
 
