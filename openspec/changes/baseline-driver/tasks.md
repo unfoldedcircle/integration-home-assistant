@@ -14,10 +14,10 @@ by a maintainer, decide every disposition marked "Open".
 
 ## 2. Batch 2 — entities offered and setup
 
-- [ ] 2.1 Spec `entity-catalog`
-- [ ] 2.2 Spec `driver-setup`
-- [ ] 2.3 Traceability and dispositions
-- [ ] 2.4 Review
+- [x] 2.1 Spec `entity-catalog`
+- [x] 2.2 Spec `driver-setup`
+- [x] 2.3 Traceability and dispositions
+- [x] 2.4 Review; the open dispositions were decided as proposed on 2026-12-23: D-EC-5, D-EC-6, D-EC-7, D-EC-11, D-EC-12, D-EC-13, D-EC-16 and D-DS-2 to D-DS-11
 
 ## 3. Batch 3 — Home Assistant connection
 
