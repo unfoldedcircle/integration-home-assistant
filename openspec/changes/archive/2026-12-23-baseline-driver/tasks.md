@@ -36,7 +36,7 @@ by a maintainer, decide every disposition marked "Open".
 
 - [x] 5.1 Specs `sensor-entity`, `number-entity`, `select-entity`, `remote-entity`
 - [x] 5.2 Traceability and dispositions
-- [ ] 5.3 Review (D-RM-6 was decided with D-LT-6 on 2026-12-23)
+- [x] 5.3 Review (D-RM-6 was decided with D-LT-6 on 2026-12-23)
 
 ## 6. Batch 6 — media and voice
 
@@ -57,4 +57,4 @@ by a maintainer, decide every disposition marked "Open".
 - [x] 8.2 Every open issue and open pull request of the repository appears in `dispositions.md` (checked 2026-12-23: the 11 open issues and the pull requests 142 and 147; #9 was closed by PR 159)
 - [x] 8.3 `validate --changes --strict` passes
 - [x] 8.4 `CHANGELOG.md`: no entry for the baseline, nothing a user notices; the fixes it led to have their own entries
-- [ ] 8.5 Every batch merged to `main`, then the change archived in a pull request of its own
+- [x] 8.5 Every batch merged to `main` (pull requests 151, 152, 154, 156, 160, 162, 164), then the change archived in a pull request of its own
