@@ -338,3 +338,103 @@ Source locations of this section refer to commit `df02102`.
 | Repeat, delay and hold are sent in the units of Home Assistant | `src/client/service/remote.rs:55-71`; its tests `send_cmd_with_repeat_parameter_adds_num_repeats`, `send_cmd_with_delay_parameter_converts_to_seconds`, `send_cmd_with_hold_parameter_converts_to_seconds`, `send_cmd_with_all_parameters`, `send_cmd_sequence_with_all_parameters`, `send_cmd_with_zero_delay_converts_correctly`, `send_cmd_with_zero_hold_converts_correctly`; Integration API remote entity (commands: `repeat`, `delay`, `hold`); HA core `homeassistant/components/remote/const.py` (`ATTR_NUM_REPEATS`, `ATTR_DELAY_SECS`, `ATTR_HOLD_SECS` and their defaults) | D-RM-6, D-RM-9, D-RM-10 |
 | A send command without a usable command is rejected | `src/client/service/remote.rs:30-54`; `src/client/mod.rs:923-929`; its tests `send_cmd_without_params_returns_bad_request`, `send_cmd_without_command_parameter_returns_bad_request`, `send_cmd_sequence_without_sequence_parameter_returns_bad_request`, `send_cmd_with_invalid_command_type_returns_bad_request`, `send_cmd_sequence_with_invalid_sequence_type_returns_bad_request`, `send_cmd_with_empty_string_command_returns_bad_request` | — |
 | The command stop_send and unknown commands are rejected | `src/client/service/remote.rs:12`, `:20-24`; `src/client/mod.rs:909-918`; its tests `stop_send_command_is_not_supported_and_returns_bad_request`, `invalid_command_ids_return_bad_request` | D-RM-5 |
+
+## media-player-entity
+
+Source locations of this section refer to commit `18b9b70`. "HA core" is the source of Home
+Assistant (`home-assistant/core`, tag `2026.12.0`), read on 2026-12-23.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| A Home Assistant media player is offered as a media player without options | `src/client/get_states.rs:163-176`; `src/client/entity/media_player.rs:118-125`, `:260-272`; its tests `convert_media_player_basic`, `convert_media_player_entity_structure`; `README.md` "Supported Home Assistant entities"; #14 (volume steps cannot be read) | D-MP-10 |
+| The device class of a media player is taken over for five classes | `src/client/entity/media_player.rs:126-130`; its tests `convert_media_player_with_device_class`, `convert_media_player_invalid_device_class`; Integration API media player entity ("Device Classes"); HA core `components/media_player/const.py` (`MediaPlayerDeviceClass`) | D-MP-11 |
+| Seven media features are always listed | `src/client/entity/media_player.rs:196-202`; its tests `convert_media_player_no_features`, `convert_media_player_missing_supported_features`, `convert_media_player_progress_without_seek`, `idle_player_can_report_progress_on_later_playback`; v0.18.0 and PR 105 | — |
+| Power and volume features follow what the player supports | `src/client/entity/media_player.rs:22-43`, `:133-155`; its tests `convert_media_player_turn_on_only`, `convert_media_player_turn_on_off_combined`, `convert_media_player_mute_feature`, `convert_media_player_invalid_supported_features`; HA core `components/media_player/const.py` (`MediaPlayerEntityFeature`); #33 | D-MP-2, D-MP-6 |
+| Playback features follow what the player supports | `src/client/entity/media_player.rs:156-173`, `:193-195`; its tests `convert_media_player_partial_features`, `convert_media_player_seek_feature`, `convert_media_player_all_features` | — |
+| Source, sound mode and media features follow what the player supports | `src/client/entity/media_player.rs:148-150`, `:174-192`; its test `convert_media_player_all_features`; v0.3.0 (source and sound mode); v0.16.0 and PR 88, v0.16.1 and PR 89 | — |
+| No other feature is listed | `src/client/entity/media_player.rs:41`, `:137-202`; `src/client/service/media_player.rs:185-190`; `README.md` "Supported Home Assistant entities" ("Group members are not supported"); PR 142; `src/client/media_player_queue.rs:11-21` | D-MP-1, D-MP-2, D-MP-7, D-MP-9, D-MP-19, D-MP-20 |
+| The play actions are listed with the entity | `src/client/entity/media_player.rs:245-258`; `src/controller/handler/ha_event.rs:187-196`; v0.16.3 and PR 92; Integration API media player entity ("Media Play Action") | — |
+| The media classes for a search are listed with the entity | `src/client/entity/media_player.rs:214-243`; `src/controller/handler/ha_event.rs:187-196`; v0.16.0 and PR 88; Integration API media player entity ("Media Classes") | D-MP-18 |
+| The state of a media player follows its state in Home Assistant | `src/client/entity/media_player.rs:53-58`; `src/client/event.rs:240-250`; its test `convert_media_player_all_states`; v0.3.0 (`standby`, `buffering`); HA core `components/media_player/const.py` (`MediaPlayerState`) | D-MP-12 |
+| A media player with another state is not offered and not reported | `src/client/entity/media_player.rs:56`; `src/client/event.rs:240-250`; `src/client/get_states.rs:223-229`; `src/client/mod.rs:491-497` | — |
+| Volume and mute are taken from Home Assistant | `src/client/entity/media_player.rs:61-64`; its test `convert_media_player_with_attributes` | D-MP-5 |
+| Media information is passed on, and cleared when Home Assistant gives none | `src/client/entity/media_player.rs:65-77`; `src/util/json.rs:51-70`; its tests `convert_media_player_with_attributes`, `convert_media_player_idle_nullifies_media_attributes`, `idle_player_can_report_progress_on_later_playback`; #103, PR 106, v0.19.0; v0.12.2 and PR 68 (media type, changed again by PR 88); HA core `components/media_player/entity.py` (`PROP_TO_ATTR`, `state_attributes`) | D-MP-3, D-MP-17, D-MP-19 |
+| Repeat, shuffle, source and sound mode are taken from Home Assistant | `src/client/entity/media_player.rs:78-85`; v0.3.0; HA core `components/media_player/const.py` (`RepeatMode`) | — |
+| The image of the media is an address a Remote can load | `src/client/entity/media_player.rs:87-93`; `src/client/mod.rs:176-183`, `:931-954`; HA core `components/media_player/entity.py` (`entity_picture`, `media_image_local`) | D-MP-16 |
+| The time of the media position is given on the clock of the driver's host | `src/client/clock.rs:62-96`; `src/client/event.rs:86-97`; `src/client/get_states.rs:169-175`; its tests `server_clock_behind_is_converted`, `server_clock_ahead_is_converted`, `converted_timestamp_is_not_in_the_future`; PR 141; v0.12.2 and PR 68 (the attribute is passed on); Integration API media player entity ("Media position") | D-MP-14 |
+| The clock difference is learned from the events of Home Assistant | `src/client/clock.rs:20-22`, `:41-60`; `src/client/event.rs:45-51`; `src/client/model.rs:95-96`; its tests `smallest_difference_of_the_events_is_used`, `old_events_are_forgotten`; PR 141 | D-MP-14 |
+| Without a known clock difference the time is passed on unchanged | `src/client/clock.rs:74-87`; `src/client/entity/media_player.rs:66`; its tests `timestamp_is_kept_while_the_clock_difference_is_unknown`, `other_values_are_kept`; PR 141 | D-MP-15, D-HA-5 |
+| A converted time is repeated unchanged | `src/client/clock.rs:34-38`, `:77-82`, `:91-94`; its test `repeated_timestamp_keeps_its_converted_value`; PR 141; Integration API media player entity ("Media position": the timestamp changes only when the position was read again) | D-MP-14 |
+| A change of a media player is reported with its state and attributes | `src/client/event.rs:86-109`; `src/client/entity/media_player.rs:99-116`; `src/client/get_states.rs:163-176`; `src/controller/handler/ha_event.rs:187-196`; its test `idle_player_can_report_progress_on_later_playback` | D-MP-13 |
+| The power commands call turn_on, turn_off and toggle | `src/client/service/media_player.rs:16-18`; `src/client/service/mod.rs:62`; HA core `components/media_player/services.py` (`TURN_ON`, `TURN_OFF`, `TOGGLE`) | D-MP-7, D-MP-8 |
+| The playback commands call the media services | `src/client/service/media_player.rs:19-22`, `:184` | D-MP-8 |
+| The command seek sends the position in seconds | `src/client/service/media_player.rs:23-35`; `src/client/mod.rs:920-929`; `src/server/ws/connection.rs:460-461`; HA core `components/media_player/services.py` (`MEDIA_SEEK`, `seek_position`) | D-MP-5 |
+| The volume commands call the volume services | `src/client/service/media_player.rs:36-49`; its tests `volume_cmd_returns_proper_request`, `volume_cmd_with_invalid_volume_param_returns_bad_request`, `volume_cmd_with_invalid_param_object_returns_bad_request` | D-MP-5, D-MP-6 |
+| The commands mute and unmute call volume_mute | `src/client/service/media_player.rs:55-62`; HA core `components/media_player/services.py` (`VOLUME_MUTE`, `is_volume_muted`); #33 | D-MP-2 |
+| The commands repeat and shuffle call repeat_set and shuffle_set | `src/client/service/media_player.rs:63-86`; HA core `components/media_player/services.py` (`REPEAT_SET`, `SHUFFLE_SET`) | — |
+| The commands for source and sound mode call the select services | `src/client/service/media_player.rs:126-151`; v0.3.0; v0.5.0 and PR 30 (the parameter `mode`) | — |
+| The command play_media calls play_media with the media identifier and type | `src/client/service/media_player.rs:152-165`, `:182`; its tests `play_media_cmd_maps_action_to_enqueue`, `play_media_cmd_without_action_omits_enqueue`; v0.16.0 and PR 88; HA core `components/media_player/const.py` (`MEDIA_PLAYER_PLAY_MEDIA_SCHEMA`) | D-MP-4 |
+| The action of play_media is sent as enqueue | `src/client/service/media_player.rs:166-181`; its tests `play_media_cmd_maps_action_to_enqueue`, `play_media_cmd_without_action_omits_enqueue`; PR 89, PR 148; HA core `components/media_player/const.py` (`MediaPlayerEnqueue`) | D-MP-5 |
+| Commands without a Home Assistant service are rejected | `src/client/service/media_player.rs:13`, `:50-54`, `:87-125`, `:185-190`; `src/client/mod.rs:909-918`; `src/server/ws/connection.rs:460-461`; #33 | D-MP-2, D-MP-9 |
+
+## media-browsing
+
+Source locations of this section refer to commit `18b9b70`. "Integration API" is the media player
+entity document of `unfoldedcircle/core-api` (`doc/entities/entity_media_player.md`, "Media
+Browsing", "Media Search", "Media Playback"); "HA core" is the source of Home Assistant
+(`home-assistant/core`) at the tag `2026.12.0`.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| Media is browsed through the media player of Home Assistant | `src/client/media_player_browsing.rs:42-66`, `:94-112`; its test `browse_global_media_source_uses_media_player`; `src/controller/handler/r2_request.rs:239-245`, `:363-381`; PR 148; PR 147 | D-MB-1 |
+| The top level is browsed without a media id and type, an item with both | `src/client/media_player_browsing.rs:144-160`; `src/client/model.rs:373-382`; its tests `browse_root_omits_media_scope`, `browse_item_always_sends_both_media_fields`; #138; v0.20.0 and PR 139; HA core `homeassistant/components/media_player/__init__.py` (`websocket_browse_media`: "media_content_type and media_content_id must be provided together"); Integration API ("an empty string … does not mean no value") | — |
+| An item of Home Assistant becomes a media item | `src/client/model.rs:430-473`; Integration API (`BrowseMediaItem`) | D-MB-10, D-MB-11 |
+| Media class and type are taken over as Home Assistant names them | `src/client/model.rs:475-529` (the note at `:504`) | — |
+| Flags of an item are read leniently | `src/client/model.rs:438-444`, `:556-574`; its tests `test_best_effort_bool_*` and `deserialize_ha_browse_media_result_with_invalid_bools_uses_default`; v0.16.2 and PR 91 | — |
+| The thumbnail of an item is an address a Remote can load | `src/client/media_player_browsing.rs:228-244`, `:301-308`; `src/client/mod.rs:176-183`, `:931-954`; `src/client/model.rs:462-468`; v0.20.0 and PR 139 ("Filter empty media thumbnail URLs") | D-MB-8 |
+| The answer holds the browsed item with one level of children | `src/client/media_player_browsing.rs:194-253`; `src/client/model.rs:449-473` (`items` of a converted item); Integration API ("only one level of nesting") | D-MB-10 |
+| Sources that hold no music are left out | `src/client/media_player_browsing.rs:31-40`, `:208`, `:283`; v0.16.4 and PR 94; v0.20.0 and PR 139 | D-MB-12 |
+| Items without a title are left out | `src/client/media_player_browsing.rs:210-220`, `:285-294`; `src/client/model.rs:432-433`; v0.16.4 and PR 93 | D-MB-10 |
+| The driver makes the pages of an answer | `src/client/media_player_browsing.rs:50`, `:199-227`, `:249-252`; Integration API (`paging`, `pagination`) | D-MB-2, D-MB-3, D-MB-4, D-MB-5 |
+| A search is sent to the media player of Home Assistant | `src/client/media_player_browsing.rs:68-92`, `:114-142`; `src/client/model.rs:394-407`; its tests `search_root_omits_media_scope`, `search_player_library_always_sends_both_media_fields`; `src/controller/handler/r2_request.rs:246-251`, `:383-401`; HA core `homeassistant/components/media_player/__init__.py` (`websocket_search_media`) | D-MB-6 |
+| A media source of Home Assistant is searched with its own request | `src/client/media_player_browsing.rs:121-131`; its test `search_global_media_source_uses_media_source`; v0.20.0 and PR 139; HA core `homeassistant/components/media_source/http.py` (`websocket_search_media`) | D-MB-9 |
+| The answer to a search is a list of media items | `src/client/media_player_browsing.rs:255-315`; `src/client/model.rs:409-422`; Integration API (`SearchMediaItem`) | D-MB-3 |
+| An error of Home Assistant is answered with a matching result code | `src/client/model.rs:531-554`; `src/client/media_player_browsing.rs:184-191`, `:268-275`; `src/server/ws/connection.rs:453-476` | D-MB-7 |
+| Two errors are told by their message | `src/client/model.rs:536-551` | — |
+| A request that gets no answer is answered with an error | `src/client/media_player_browsing.rs:25-26`, `:162-173`; `src/client/mod.rs:407-416`; `src/client/ws_handler.rs:172-180`; `src/server/ws/connection.rs:457-459`, `:470-472`; v0.18.0 and PR 100 | D-MB-13 |
+| Without a connection to Home Assistant nothing is browsed or searched | `src/controller/handler/r2_request.rs:128-134`, `:239-251`, `:372`, `:392`; `src/server/ws/connection.rs:460-465`; `src/util/from_msg_data.rs:10-15`; v0.18.0 and PR 100 | D-MB-4 |
+| An item is played and browsed further with the id and type it was given | `src/client/model.rs:452`, `:458`; `src/client/service/media_player.rs:153-165`; Integration API ("Media Playback": the exact same values as returned) | D-MB-6, D-MB-11 |
+
+## voice-assist
+
+Source locations of this section refer to commit `18b9b70`. No unit test covers voice; the tool
+`voice-command` (`src/bin/voice_command.rs`) runs a session against a Home Assistant server by
+hand. "HA core" is the source of Home Assistant (`home-assistant/core`) at the tag `2026.12.0`,
+"Integration API voice assistant entity" the document `doc/entities/entity_voice_assistant.md`
+and "voice protobuf" the file `integration-api/ucr_integration_voice.proto` of
+`unfoldedcircle/core-api`.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| Only pipelines with speech-to-text are used | `src/client/messages.rs:83-95`; `src/client/assist/call_pipeline.rs:137-154`; `src/client/get_entities.rs:101-104`, `:117-118`; #79 (a pipeline without a speech-to-text engine); v0.14.0 and PR 78 | D-VA-2 |
+| The entity has a name, an icon and the state ON | `src/client/get_entities.rs:105-115`, `:159-174`; `src/client/mod.rs:391`; Integration API voice assistant entity (the state `ON`); v0.14.1 ("Voice assistant entity state updates") | D-VA-3, D-VA-5 |
+| Each pipeline is a profile of the entity | `src/client/get_entities.rs:131-151`; `src/client/model.rs:318-331`; Integration API voice assistant entity ("Profiles") | — |
+| The preferred pipeline gives the preferred profile and the features of the entity | `src/client/get_entities.rs:117-129`, `:153-157`; `src/client/assist/call_pipeline.rs:145-153`; HA core `homeassistant/components/assist_pipeline/pipeline.py` (`preferred_pipeline` of the list); v0.14.1 ("the correct response_speech attribute") | D-VA-4 |
+| The entity asks for mono audio of 16 kHz in 16 bit | `src/client/get_entities.rs:153-155`; `uc_api` 0.27.1 `AudioConfiguration::default`; Integration API voice assistant entity ("Audio Configuration") | D-VA-9 |
+| Pipelines that cannot be read leave the entity as it was | `src/client/get_entities.rs:30-42`, `:50-53`; `src/client/get_states.rs:31-43`, `:51-54`; `src/client/assist/call_pipeline.rs:117-126`, `:163-164`; `src/client/mod.rs:92`, `:217`; `src/client/ws_handler.rs:156-182` (the pipelines are not reset with a connection) | D-VA-1 |
+| The command voice_start starts a pipeline run | `src/controller/handler/r2_request.rs:271-275`, `:321-324`, `:328-331`, `:337-346`; `src/client/assist/call_pipeline.rs:38-48`; `src/client/model.rs:280-299`, `:334-362`; HA core `homeassistant/components/assist_pipeline/websocket_api.py` (`websocket_run`: `start_stage`, `end_stage`, `input.sample_rate`); Integration API voice assistant entity (`voice_start`) | D-VA-9, D-VA-18 |
+| The profile and the timeout of voice_start are passed on | `src/controller/handler/r2_request.rs:325-327`, `:332-335`; `src/client/assist/call_pipeline.rs:41`, `:47`; `src/client/model.rs:346-349`, `:358-361`; HA core `websocket_api.py` (`websocket_run`: `timeout`, by default 300 seconds) | D-VA-7 |
+| voice_start needs a session identifier | `src/controller/handler/r2_request.rs:308-320`; `src/client/mod.rs:923-929`; `src/client/model.rs:43-70`; `src/server/ws/connection.rs:460-461` | D-VA-16, D-VA-19 |
+| voice_start is answered when Home Assistant has accepted the run | `src/controller/handler/r2_request.rs:337-360`; `src/client/assist/call_pipeline.rs:58-93`, `:171-195`; `src/client/mod.rs:544-553`; `src/server/ws/connection.rs:453-477`; HA core `websocket_api.py` (`websocket_run`: `send_error` with the code of the pipeline error, `send_result` before the run) | D-VA-6 |
+| voice_start is the only command | `src/controller/handler/r2_request.rs:300-306`; `src/client/mod.rs:909-918`; `uc_api` 0.27.1 `IntgVoiceAssistantCommand` | — |
+| The start of a run makes the session ready | `src/client/event.rs:175-178`, `:214-218`; `src/controller/handler/ha_event.rs:47-50`, `:146-156`; `src/client/model.rs:164-173`, `:192-199`; HA core `websocket_api.py` (`websocket_run`: `runner_data.stt_binary_handler_id`) | D-VA-6, D-VA-12 |
+| The audio of the Remote is passed on unchanged | `src/server/ws/connection.rs:318-332`, `:369-386`; `src/controller/handler/r2_request.rs:425-440`; `src/client/assist/mod.rs:14-41`; `src/client/mod.rs:595-607`; voice protobuf (`RemoteVoiceBegin`, `RemoteVoiceData`, `RemoteVoiceEnd`) | D-VA-8, D-VA-9 |
+| The end of the audio is a message without samples | `src/server/ws/connection.rs:387-393`; `src/client/assist/mod.rs:33-37`; HA core `websocket_api.py` (`websocket_run`: the audio ends with an empty chunk) | D-VA-14 |
+| Audio without a ready session is dropped | `src/client/assist/mod.rs:18-31`; `src/server/ws/connection.rs:371-376` | D-VA-10 |
+| The recognised text is reported | `src/controller/handler/ha_event.rs:63-73`; `src/client/model.rs:211-220` | — |
+| The answer of the assistant is reported as a text | `src/controller/handler/ha_event.rs:76-108`; `src/client/model.rs:232-263` | D-VA-17 |
+| The spoken answer is reported with an address the Remote can fetch | `src/client/event.rs:199-211`; `src/client/mod.rs:176-181`; `src/controller/handler/ha_event.rs:110-120`; `src/client/model.rs:186-209` | D-VA-15 |
+| The end of a run finishes the session | `src/controller/handler/ha_event.rs:51-54`; `src/client/event.rs:181-185` | D-VA-13 |
+| An error of the pipeline is reported with a code of the Integration API | `src/controller/handler/ha_event.rs:121-143`; `src/client/event.rs:186-189`; `uc_api` 0.27.1 `AssistantErrorCode`; HA core `websocket_api.py` (`websocket_run`: the event `error` with the code `timeout`) and `default_pipeline.py` (the other codes) | D-VA-11 |
+| The other events of a pipeline are not reported | `src/controller/handler/ha_event.rs:55-62`, `:70-72`, `:74-75`, `:109`, `:117-119`; `src/client/mod.rs:544-553`; `src/client/model.rs:115-161` | — |
+| The events of a run are reported for a limited time | `src/client/mod.rs:832-843`; `src/client/event.rs:159-170`, `:181-189`; `src/client/assist/call_pipeline.rs:24` | D-VA-13, D-VA-14 |

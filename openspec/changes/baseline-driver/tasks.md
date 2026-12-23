@@ -40,9 +40,9 @@ by a maintainer, decide every disposition marked "Open".
 
 ## 6. Batch 6 — media and voice
 
-- [ ] 6.1 Specs `media-player-entity`, `media-browsing`, `voice-assist`
-- [ ] 6.2 Traceability and dispositions
-- [ ] 6.3 Review
+- [x] 6.1 Specs `media-player-entity`, `media-browsing`, `voice-assist`
+- [x] 6.2 Traceability and dispositions
+- [x] 6.3 Review; decided on 2026-12-23: D-MP-1 (PR 142, deferred to the SDK) and D-VA-6; D-MB-1 (PR 147) stays open with the maintainers' approval until the contributor has answered
 
 ## 7. Batch 7 — runtime and release
 
