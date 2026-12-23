@@ -13,6 +13,7 @@ _Changes in the next release_
 
 ### Changed
 - Development: plan work with OpenSpec and Architecture Decision Records.
+- Update the `uc_api` crate to 0.27.1. The driver reports this version as its API version.
 
 ---
 

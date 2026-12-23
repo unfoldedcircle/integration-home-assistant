@@ -192,6 +192,15 @@ impl HomeAssistantClient {
                     // mapped from HA assist pipeline to UC entity
                     continue;
                 }
+                EntityType::Webview => {
+                    // no related HA entity
+                    continue;
+                }
+                // EntityType is non-exhaustive: a type added by a newer uc_api has no conversion yet
+                _ => {
+                    info!("[{}] skipping unsupported entity {entity_type}", self.id);
+                    continue;
+                }
             };
 
             match avail_entity {
