@@ -129,8 +129,9 @@ type.
 
 ### Requirement: Home Assistant Assist is offered as one voice assistant entity
 
-When Home Assistant has at least one Assist pipeline, the driver SHALL offer one more entity, of
-the type voice assistant and with the identifier `assist`. Without a pipeline it SHALL offer none.
+When Home Assistant has at least one Assist pipeline with a speech-to-text engine, the driver
+SHALL offer one more entity, of the type voice assistant and with the identifier `assist`.
+Without such a pipeline it SHALL offer none.
 The driver SHALL ask Home Assistant for the pipelines each time a Remote asks for the available
 entities or the entity states. The entity is defined by `voice-assist`.
 
