@@ -222,9 +222,9 @@ Questions of this plan, decided with it:
 
 | Stage | State |
 |---|---|
-| 0 Plan and ADR 0002 | Accepted 2026-12-23 |
+| 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
 | 1 SDK prerequisites | Not started |
-| 2 Spikes | Not started |
+| 2 Spikes | S1 and S2 started 2026-12-23 |
 | 3 Migration changes | Not started |
 | 4 Cutover | Not started |
 

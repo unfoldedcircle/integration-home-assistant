@@ -3,9 +3,10 @@ name: Rust
 on:
   workflow_dispatch:
   push:
-    # only build on pushes to main
+    # only build on pushes to main and to the branch of the move to the Rust integration SDK
     branches:
       - main
+      - sdk-migration
     tags:
       - v[0-9]+.[0-9]+.[0-9]+*
     paths:
@@ -15,7 +16,7 @@ on:
       - 'build.rs'
       - '.github/**/*.yml'
   pull_request:
-    branches: [ main ]
+    branches: [ main, sdk-migration ]
     types: [ opened, synchronize, reopened ]
 
 # prevent concurrent runs of this workflow for open pull requests
