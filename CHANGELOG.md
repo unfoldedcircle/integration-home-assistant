@@ -11,6 +11,9 @@ _Changes in the next release_
 ### Fixed
 - The `action` parameter of the media-player `play_media` command was ignored: "play next" and "add to queue" didn't enqueue the media item.
 
+### Changed
+- Update the `uc_api` crate to 0.27.1. The driver reports this version as its API version.
+
 ---
 
 ## v0.20.0 - 2026-12-08
