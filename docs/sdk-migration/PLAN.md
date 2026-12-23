@@ -81,7 +81,7 @@ openspec/  docs/adr/  docs/sdk-migration/  driver.json  tools/
 | Settings | `home-assistant.json` read as it is; written as a whole file; no YAML file; the named environment variables |
 | Setup | An own setup flow of the SDK with the checkbox `expert`; texts from catalogs in every language of the Remote |
 | Logging | `tracing` through the SDK; `RUST_LOG` stays |
-| Build | Static musl executable for the Remote (aarch64) and for Linux x86-64; the container image stays |
+| Build | glibc executables built in Debian 12, without the Buildroot toolchain: for the Remote (aarch64) and for Linux x86-64; the container image stays, for x86-64 and arm64, without a shell (ADR 0004) |
 | Version | The manifest is the source, with a tag check in the build |
 | Checks | `cargo fmt`, `cargo clippy --all-targets`, `cargo test`, `cargo deny`, header check, OpenSpec validation |
 
@@ -211,7 +211,8 @@ Taken (maintainers, 2026-12-23; the dispositions of the baseline have the detail
 |---|---|
 | The protocol of the Home Assistant component is kept exactly | `home-assistant-connection` |
 | The device state, who gets a change, changes after standby, strict input: the SDK's behaviour | D-CL-1, D-EC-11, D-EC-12, D-LT-6 |
-| A static musl executable; the container image stays; a workspace; `cargo deny`; the version from the manifest; a preview identifier for pre-releases | D-PK-1 to D-PK-8 |
+| The container image stays; a workspace; `cargo deny`; the version from the manifest; a preview identifier for pre-releases | D-PK-1 to D-PK-8 |
+| glibc instead of the static musl executable first decided in D-PK-1 and D-PK-4, since musl does not resolve `homeassistant.local`; a container image without a shell, also for arm64; container images of pre-releases, never as `latest` | ADR 0004 |
 | No read-only YAML file; no general `UC_` rule; no secure listener; no system mDNS library; authentication of the SDK | D-DR-1, 7, 8, 11, 15 |
 | The setup checks the connection, shows errors on the page, texts from catalogs; the checkbox stays `expert` | D-DS-2 to D-DS-7 |
 | Reconnect delays stay settings; the attempt limit goes | D-CL-7, 8 |
@@ -237,6 +238,7 @@ Questions of this plan, decided with it:
 |---|---|
 | The SDK changes for the entity model take long | M1 to M4 and S1 do not depend on them; G1 names exactly P1 to P5 and P14 |
 | Thousands of entities are too much for the registry of the SDK | S1 measured it: 3 kB each, no problem up to 5,000; G2 checks a Remote |
+| The glibc of the build is newer than the one of a Remote | The build image stays at Debian 12 (glibc 2.34 needed); M1 starts the executable on a Remote |
 | A fix on `main` is lost in the rewritten code | `crates/legacy` takes the merge; section 11 lists the fixes to make again; the parity scenarios run against both |
 | A rewritten conversion differs from today | The unit tests are carried over with their vectors; parity scenarios on `fake-ha` |
 | Behaviour that only a Remote or a real Home Assistant shows | A run against a real Home Assistant per change; device checks by the maintainers |
@@ -249,7 +251,7 @@ Questions of this plan, decided with it:
 |---|---|
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
 | 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P1 to P5 filed as [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230), P14 as [#229](https://github.com/unfoldedcircle/integration-rust-sdk/issues/229) |
-| 2 Spikes | S1 done 2026-12-23, ADR 0003 accepted; S2 done, its ADR follows |
+| 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
 | 3 Migration changes | Not started |
 | 4 Cutover | Not started |
 
