@@ -182,6 +182,12 @@ pub fn handle_media_player(msg: &EntityCommand) -> Result<(String, Option<Value>
             ("play_media".into(), Some(data.into()))
         }
         MediaPlayerCommand::ClearPlaylist => ("clear_playlist".into(), None),
+        // the press_and_hold feature is not offered: there is no command to stop
+        MediaPlayerCommand::StopSend => {
+            return Err(ServiceError::BadRequest(
+                "stop_send command is not supported".into(),
+            ));
+        }
     };
 
     Ok(result)
