@@ -37,7 +37,7 @@ A requirement with a disposition rests on a quirk, or has a known defect next to
 | Settings come from several sources in a fixed order | `src/configuration.rs:330-381`; `README.md` "Configuration"; `docker/README.md` "Run" | D-DC-6 |
 | Connection data provided by the Remote comes first | `src/configuration.rs:42-45`, `:173-243`; PR 60; v0.11.0; Core-API `POST /auth/external/{system}` (credential files in `UC_TOKENS_HOME`, `{token_id}` and `{token_id}-URL`); hass-unfoldedcircle `const.py` (`UC_HA_TOKEN_ID = "ws-ha-api"`) | D-DC-8 |
 | Connection data of the Remote is read for each connection and never stored | `src/configuration.rs:227-242`; `src/controller/handler/ha_connection.rs:111-112`; `src/controller/handler/setup.rs:113-133`, `:213-323` | D-DC-7 |
-| The driver declares that it takes connection data from the Remote | `resources/driver.json:3-8`; PR 60; Core-API `GET /auth/external` (the feature `auth.external_tokens`) | — |
+| The driver declares that it takes connection data from the Remote | `resources/driver.json:3-8`; PR 60; Core-API `GET /auth/external` (the feature `auth.external_tokens`) | D-DR-4 |
 | The driver identifier is hass | `resources/driver.json:2`; `src/configuration.rs:415-439`; Core-API `POST /auth/external/{system}` (the system identifier is the driver identifier); hass-unfoldedcircle `const.py` (`UC_HA_SYSTEM = "hass"`, `UC_HA_DRIVER_ID = "hass"`) | — |
 
 ## entity-catalog
@@ -438,3 +438,65 @@ and "voice protobuf" the file `integration-api/ucr_integration_voice.proto` of
 | An error of the pipeline is reported with a code of the Integration API | `src/controller/handler/ha_event.rs:121-143`; `src/client/event.rs:186-189`; `uc_api` 0.27.1 `AssistantErrorCode`; HA core `websocket_api.py` (`websocket_run`: the event `error` with the code `timeout`) and `default_pipeline.py` (the other codes) | D-VA-11 |
 | The other events of a pipeline are not reported | `src/controller/handler/ha_event.rs:55-62`, `:70-72`, `:74-75`, `:109`, `:117-119`; `src/client/mod.rs:544-553`; `src/client/model.rs:115-161` | — |
 | The events of a run are reported for a limited time | `src/client/mod.rs:832-843`; `src/client/event.rs:159-170`, `:181-189`; `src/client/assist/call_pipeline.rs:24` | D-VA-13, D-VA-14 |
+
+## driver-runtime
+
+Source locations of this section refer to commit `b86bce6`. "SDK" is integration-rust-sdk at its
+commit `672ca83` (its living specs in `openspec/specs/` and its book in `docs/book/`); the
+"configuration library" is the crate `config` 0.15.27.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| The command line shows the help and the version | `src/main.rs:38-43` | D-DR-1 |
+| The driver gives one version everywhere | `build.rs:29-63`; `src/startup.rs:12-23`; `src/main.rs:40`, `:180`; `src/configuration.rs:450`; `src/controller/handler/r2_request.rs:74`; v0.14.0 ("Remove the 'v'-prefix from the version information") | D-DR-2 |
+| The version answer names the driver, its version and the API model | `src/controller/handler/r2_request.rs:33-40`, `:61-77`; `resources/driver.json:11-13` | D-DR-3 |
+| The metadata answer holds the driver metadata with the version of the driver | `src/controller/handler/r2_request.rs:78-80`; `src/configuration.rs:429-453`; `resources/driver.json`; `resources/README.md`; v0.2.0 | D-DR-4 |
+| Remotes connect to the path /ws on port 8000 | `src/server/ws/mod.rs:59-65`; `src/configuration.rs:100-114`; `src/main.rs:73-96`, `:113-121`; `docker/Dockerfile:3`; `docker/README.md` "Run" | D-DR-5, D-DR-6 |
+| Address and ports follow the environment | `src/configuration.rs:91-122`, `:382`; `src/main.rs:113-151`; `README.md` "Configuration" (the example `UC_INTEGRATION_INTERFACE`) and "Environment Variables" (the last paragraph); the configuration library, `src/env.rs` (`collect`) | D-DR-7, D-DR-8 |
+| The secure listener serves the same endpoint with a certificate from two files | `src/main.rs:88-92`, `:123-137`; `src/util/certificates.rs:19-47`; `src/configuration.rs:124-128`; v0.2.0 ("initial TLS WebSocket client and server support") | D-DR-8 |
+| A setting of a path without an underscore follows the environment | `src/configuration.rs:379-384`; the configuration library, `src/env.rs` (`collect`: prefix, lower case, separator replaced by a dot) and `src/value.rs` (`into_bool`); `README.md` "Configuration"; `docker/README.md` "Run" | D-DR-7 |
+| The driver takes its other environment variables as their capabilities define | `src/configuration.rs:29-73`; `README.md` "Environment Variables" | D-DR-9 |
+| The driver does not start with settings it cannot use | `src/main.rs:64`, `:88-96`, `:113-151`; `src/util/certificates.rs:26-44` and its test `load_ssl_with_invalid_cert_paths_returns_error`; `src/configuration.rs:346-360` | D-DR-10 |
+| Without a token every Remote is accepted and told so first | `src/server/ws/mod.rs:71-86`; `src/server/ws/connection.rs:94-102`; `src/configuration.rs:130-134`; `src/main.rs:68` | D-DR-11 |
+| A silent Remote is disconnected | `src/server/ws/connection.rs:134-148`, `:201-218`; `src/configuration.rs:317-325`; `src/main.rs:68` | D-DR-12 |
+| A frame of a Remote is limited to 128 KiB | `src/server/ws/mod.rs:97-102`; `src/server/ws/connection.rs:160-164` | D-DR-13 |
+| The driver advertises itself with mDNS | `src/main.rs:98-100`, `:153-185`; `src/server/mdns.rs:34-79`; `resources/driver.json:2`, `:11-13`, `:20-22`; v0.2.0 | D-DR-14 |
+| The advertisement can be switched off and never stops the driver | `src/main.rs:98`, `:155`, `:182-184`; `src/util/env.rs:12-16`; `src/server/mod.rs:22-34`; `README.md` "Environment Variables"; PR 16 | D-DR-9 |
+| The advertisement is made by one of two libraries chosen at build time | `src/server/mod.rs:6-16`; `src/server/mdns.rs:46-47`; `src/util/network.rs:4-19`; `src/server/zeroconf.rs:24-74`; `README.md` "Build"; v0.2.1, v0.3.0 | D-DR-15 |
+| The driver logs to standard error at the level of RUST_LOG | `src/main.rs:45-46`, `:117`, `:133` | D-DR-16 |
+| Messages of a Remote can be traced | `src/server/ws/mod.rs:46-53`; `src/server/ws/connection.rs:201-205`, `:433-437`; `src/configuration.rs:62-70`; `README.md` "Environment Variables" | D-DR-17 |
+
+## packaging-release
+
+Source locations of this section refer to commit `b86bce6`. "Release v0.20.0" and "the
+development build" are the releases of this repository as they were on 2026-12-23
+(`gh release view v0.20.0`, `gh release view latest`). "integration-androidtv" is its branch
+`rust`.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| The driver runs on the Remote and as an external driver | `README.md:9-10`; `README.md:177-179`; `docker/README.md:1-10`; `README.md:210-212` | D-PK-1, D-PK-8 |
+| A release is a tag with the version of the package | `tools/git-tag.py:43-45`, `:48-77`, `:89-103`, `:142-152`, `:175-189`; `.github/workflows/build.yml:9-10`; `README.md:298-304`; `Cargo.toml:3`; the release commit `2b2c3a7` | D-PK-7 |
+| The version of a build names its commit | `build.rs:29-51`, `:65-81`; `src/startup.rs:12-23`; `Cargo.toml:96-99` | D-PK-7 |
+| A build with uncommitted changes or without a tag is told by its version | `build.rs:40-50`, `:53-63`, `:83-87`; `src/startup.rs:15-22` | D-PK-7 |
+| The driver metadata holds the date of the release | `resources/driver.json:64`; `src/configuration.rs:83`; the release commits `2b2c3a7`, `41c7a35`, `0665e2c` (each changes `release_date`) | D-PK-9 |
+| The driver is built for the Remote and for Linux x86-64 | `.github/workflows/build.yml:79-106`, `:138-159`, `:187-222`; `.cargo/config.toml:1-3`; `Cargo.toml:12-13` | D-PK-1, D-PK-5, D-PK-17 |
+| The advertisement on the network is chosen when the driver is built | `Cargo.toml:31-35`; `README.md:218-239`; `.github/workflows/build.yml:106`, `:222` | D-PK-15 |
+| A driver archive is named by version and target | `.github/workflows/build.yml:29`, `:33`, `:90-95`, `:128`, `:146`, `:168-173`, `:235`; release v0.20.0 | D-PK-2, D-PK-7 |
+| A driver archive holds the executable and its version | `.github/workflows/build.yml:118-128`, `:224-235`; `src/configuration.rs:83` | D-PK-2 |
+| The version file names the version and the time of the build | `.github/workflows/build.yml:126-127`, `:232-234` | — |
+| The test tools are built for Linux, Windows and macOS | `.github/workflows/build.yml:246-323`; `Cargo.toml:22-29`, `:35`; `resources/home-assistant.json`; `README.md:253-254`; release v0.20.0 | D-PK-3, D-PK-5, D-PK-12 |
+| ha-test checks the connection to Home Assistant from a computer | `src/bin/ha_test.rs:22-56`, `:131-152`, `:194`, `:219`; `README.md:248-271`; `resources/README.md:11-15`; v0.7.0 | D-PK-3 |
+| The options of ha-test set the connection and the tracing | `src/bin/ha_test.rs:79-125`; `README.md:274-292` | — |
+| voice-command sends a recorded voice command to Home Assistant | `src/bin/voice_command.rs:29-56`, `:58-103`, `:160-175`, `:223`; `Cargo.toml:26-29` | D-PK-3, D-PK-13 |
+| A release tag publishes a release with all archives | `.github/workflows/build.yml:354-357`, `:432-448`; release v0.20.0 | D-PK-11 |
+| The hash file lists the archives of a release | `.github/workflows/build.yml:31`, `:399`, `:436` | — |
+| A change on the main branch publishes a development build | `.github/workflows/build.yml:5-16`, `:325-352`, `:391-430`; the development build | D-PK-11 |
+| Nothing is published when the tests fail | `.github/workflows/build.yml:58-77`, `:81`, `:141`, `:249`, `:327`, `:357`, `:454` | D-PK-10 |
+| A release publishes the container image | `.github/workflows/build.yml:28`, `:450-454`, `:504-509`, `:525-541`; `docker/README.md:3-10`, `:67-69`; core-simulator `docker/docker-compose.yml` (the service `integration-hass`) | D-PK-4 |
+| The image runs the Linux executable of the release as an unprivileged user | `docker/Dockerfile:1`, `:11`, `:17-25`; `.github/workflows/build.yml:82`, `:457-487` | D-PK-4, D-PK-15 |
+| The image keeps the configuration in the volume /config | `docker/Dockerfile:3-9`, `:23`; `docker/README.md:35-49` | — |
+| The image is labelled with its version and revision | `docker/Dockerfile:27-38`; `.github/workflows/build.yml:489-497`, `:537-540` | — |
+| The build uses one pinned compiler version | `rust-toolchain.toml:1-4`; `.github/actions/rust-setup/action.yml:70-73`; `Cargo.toml:5` | D-PK-10, D-PK-16 |
+| The licences of the dependencies can be reported | `Cargo.toml:7`; `LICENSE`; `about.toml:1-22`; `about.hbs`, `about-markdown.hbs`; `README.md:306-319`; `CONTRIBUTING.md:65-69`; `.github/workflows/build.yml:108-116` | D-PK-6, D-PK-14 |
+| Changed dependencies are checked for known vulnerabilities | `.github/workflows/audit-on-push.yml:1-39` | D-PK-6 |

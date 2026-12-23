@@ -46,15 +46,15 @@ by a maintainer, decide every disposition marked "Open".
 
 ## 7. Batch 7 — runtime and release
 
-- [ ] 7.1 Spec `driver-runtime`
-- [ ] 7.2 Spec `packaging-release`
-- [ ] 7.3 Traceability and dispositions
-- [ ] 7.4 Review
+- [x] 7.1 Spec `driver-runtime`, with the comparison of the server's settings against the SDK's
+- [x] 7.2 Spec `packaging-release`
+- [x] 7.3 Traceability and dispositions
+- [x] 7.4 Review; the open dispositions were decided as proposed on 2026-12-23: D-DR-7, D-DR-8, D-DR-11, D-DR-15, D-PK-4, D-PK-5, D-PK-6, D-PK-7, D-PK-8
 
 ## 8. Completion
 
-- [ ] 8.1 Every disposition is decided
-- [ ] 8.2 Every open issue and open pull request of the repository appears in `dispositions.md`
-- [ ] 8.3 `validate --changes --strict` passes
-- [ ] 8.4 `CHANGELOG.md`: no entry, nothing a user notices
+- [x] 8.1 Every disposition is decided, except D-MB-1 (pull request 147, waits for the answer of its contributor), which stays open with the maintainers' approval of 2026-12-23
+- [x] 8.2 Every open issue and open pull request of the repository appears in `dispositions.md` (checked 2026-12-23: the 11 open issues and the pull requests 142 and 147; #9 was closed by PR 159)
+- [x] 8.3 `validate --changes --strict` passes
+- [x] 8.4 `CHANGELOG.md`: no entry for the baseline, nothing a user notices; the fixes it led to have their own entries
 - [ ] 8.5 Every batch merged to `main`, then the change archived in a pull request of its own
