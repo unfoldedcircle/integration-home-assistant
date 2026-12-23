@@ -48,6 +48,7 @@ mod record;
 mod registry;
 mod schema;
 mod server;
+mod tls;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, MutexGuard};
@@ -72,6 +73,7 @@ const EXPECT_LIMIT: Duration = Duration::from_secs(5);
 pub struct FakeHa {
     shared: Arc<Shared>,
     address: SocketAddr,
+    tls: bool,
 }
 
 /// Starts a [`FakeHa`].
@@ -80,6 +82,7 @@ pub struct FakeHaBuilder {
     token: String,
     version: String,
     component: bool,
+    tls: bool,
 }
 
 impl FakeHaBuilder {
@@ -104,6 +107,13 @@ impl FakeHaBuilder {
         self
     }
 
+    /// With TLS, and a certificate made for this server that nobody trusts.
+    #[must_use]
+    pub fn tls(mut self) -> Self {
+        self.tls = true;
+        self
+    }
+
     /// Listens on a free port of the loopback interface.
     ///
     /// # Panics
@@ -114,10 +124,15 @@ impl FakeHaBuilder {
             .await
             .expect("a free port on the loopback interface");
         let address = listener.local_addr().expect("the address of the listener");
+        let tls = self.tls.then(tls::acceptor);
         let state = State::new(self.token, self.version, self.component);
         let shared = Arc::new(Shared::new(state));
-        tokio::spawn(server::listen(shared.clone(), listener));
-        FakeHa { shared, address }
+        tokio::spawn(server::listen(shared.clone(), listener, tls));
+        FakeHa {
+            shared,
+            address,
+            tls: self.tls,
+        }
     }
 }
 
@@ -137,12 +152,14 @@ impl FakeHa {
             token: Self::TOKEN.to_owned(),
             version: "2026.12.3".to_owned(),
             component: false,
+            tls: false,
         }
     }
 
     /// The address for a client.
     pub fn url(&self) -> String {
-        format!("ws://{}{}", self.address, server::PATH)
+        let scheme = if self.tls { "wss" } else { "ws" };
+        format!("{scheme}://{}{}", self.address, server::PATH)
     }
 
     /// Serves a client over this stream as well, such as one half of [`tokio::io::duplex`].

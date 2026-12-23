@@ -1,0 +1,27 @@
+[package]
+name = "ha-client"
+version = "0.1.0"
+description = "A client of the Home Assistant WebSocket API, with and without its Unfolded Circle component"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true, features = ["parsing", "std"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true }
+ucr-ws-client = { workspace = true, features = ["rustls-platform-verifier"] }
+
+[dev-dependencies]
+fake-ha = { path = "../fake-ha" }
+rustls = { workspace = true, features = ["aws_lc_rs"] }
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

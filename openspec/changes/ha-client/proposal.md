@@ -78,6 +78,6 @@ today in the same version, through the SDK or the driver of today:
 
 `ucr-ws-client` brings `tokio-tungstenite` 0.30, `rustls` 0.23, `rustls-platform-verifier` 0.7.1,
 `futures` 0.3, `derive_builder` 0.20.2, `fastrand` 2 and `log` 0.4 with it; none is new in the lock.
-For tests only, in `fake-ha` (approved, HC-6): `rcgen` 0.14 (MIT OR Apache-2.0) with `pem` 4 (MIT)
-and `yasna` 0.6 (MIT OR Apache-2.0), all three new in the lock, and `tokio-rustls` 0.26
+For tests only, in `fake-ha` (approved, HC-6): `rcgen` 0.14 (MIT OR Apache-2.0) with
+`yasna` 0.6 (MIT OR Apache-2.0), both new in the lock, and `tokio-rustls` 0.26
 (MIT OR Apache-2.0), which is there.

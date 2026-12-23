@@ -48,4 +48,6 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
     "https://github.com/unfoldedcircle/integration-rust-sdk",
     "https://github.com/unfoldedcircle/api-model-rs",
+    # The WebSocket transport of crates/ha-client, pinned by its tag.
+    "https://github.com/unfoldedcircle/ucr-ws-client",
 ]

@@ -57,6 +57,14 @@ impl FakeHa {
         }
     }
 
+    /// Tells the subscribed clients that Home Assistant has loaded this component, by its domain
+    /// such as `unfoldedcircle`. It does not make messages known: Home Assistant sends the event
+    /// also when the component could not be set up.
+    pub fn load_component(&self, domain: &str) {
+        let data = json!({"component": domain});
+        self.state().fire("component_loaded", &data);
+    }
+
     /// Sets a Remote up in Home Assistant, by the name it sends as `client_id`, with the entities
     /// chosen for it. Sends nothing.
     pub fn add_remote(&self, client_id: &str, entities: &[&str]) {

@@ -11,9 +11,11 @@ publish.workspace = true
 
 [dependencies]
 futures-util = { workspace = true, features = ["sink", "std"] }
+rcgen = { workspace = true, features = ["aws_lc_rs"] }
 serde_json = { workspace = true }
 time = { workspace = true, features = ["macros", "formatting", "std"] }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { workspace = true, features = ["aws_lc_rs", "tls12"] }
 tokio-tungstenite = { workspace = true, features = ["handshake"] }
 
 [dev-dependencies]

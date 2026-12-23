@@ -49,6 +49,8 @@ With that out of the way, here's the process of creating a pull request and maki
     - Tests that need a Home Assistant use the simulated one in [crates/fake-ha](crates/fake-ha). It follows Home
       Assistant 2026.12.3 and the component hass-unfoldedcircle 2.3.6. If a newer version behaves differently,
       change the simulation first.
+    - The connection to Home Assistant is in [crates/ha-client](crates/ha-client). Its module `core` decides
+      everything and has no input or output of its own: test its rules, above all those of time, there.
 
 4. Make sure your changes make the lints pass:
     ```shell
