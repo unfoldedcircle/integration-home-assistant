@@ -5,7 +5,7 @@
 | **Status** | Accepted 2026-12-23 |
 | **Decision** | [ADR 0002](../adr/0002-move-the-driver-to-the-rust-integration-sdk.md) |
 | **Baseline** | Driver 0.20.0 with the fixes on `main` up to `aac289a`; living specs in [openspec/specs/](../../openspec/specs/) (19 capabilities, 350 requirements) |
-| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `8dd17cb`; the spikes used `672ca83`), Tokio, no Actix |
+| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `3c1f9ac`; the spikes used `672ca83`), Tokio, no Actix |
 | **Model** | The Rust rewrite of [integration-androidtv](https://github.com/unfoldedcircle/integration-androidtv/tree/rust) |
 
 This file is the method of the move: stages, order, gates and decisions. It is not an
@@ -46,7 +46,8 @@ SDK changes are made, and joins both in the middle.
 - **No workarounds.** Where the SDK does not fit, the answer is an SDK issue or change, or a
   decision of the maintainers, recorded in the design of the change.
 - **`main` stays releasable.** Patch releases are made from `main`. `main` is merged into
-  `sdk-migration` regularly (no rebase, no force push once a pull request exists). A fix on
+  `sdk-migration` regularly. The branch is rebased only until the implementation of M1 starts;
+  after that there is no rebase and no force push. A fix on
   `main` in code that the move rewrites is made again on the branch and noted in section 11.
 - **Idiomatic Tokio**: one task owns a connection and its state; `mpsc` inbox with `oneshot`
   replies, `watch` for state, `CancellationToken` and `JoinSet` for lifetime; futures stay
@@ -82,7 +83,7 @@ openspec/  docs/adr/  docs/sdk-migration/  driver.json  tools/
 | Setup | An own setup flow of the SDK with the checkbox `expert`; texts from catalogs in every language of the Remote |
 | Logging | `tracing` through the SDK; `RUST_LOG` stays |
 | Build | glibc executables built in Debian 12, without the Buildroot toolchain: for the Remote (aarch64) and for Linux x86-64; the container image stays, for x86-64 and arm64, without a shell (ADR 0004) |
-| Version | The manifest is the source, with a tag check in the build |
+| Version | From `git describe`, as today; the build of a tag fails when it differs from the manifest |
 | Checks | `cargo fmt`, `cargo clippy --all-targets`, `cargo test`, `cargo deny`, header check, OpenSpec validation |
 
 ## 4. Stages
@@ -92,7 +93,7 @@ Stage 0  This plan and ADR 0002 on main; the branch sdk-migration
 Stage 1  SDK prerequisites (issues, then changes in the SDK)        ─┐
 Stage 2  Spikes: entity model, build                                 ├─ parallel
 Stage 3a Migration changes that need no SDK change: M1 … M4          ─┘
-   ── Gate G1: spike ADRs accepted, SDK prerequisites P1 to P5 and P14 available ──
+   ── Gate G1: spike ADRs accepted, SDK prerequisites P1 to P5 available ──
 Stage 3b Migration changes on the SDK: M5 … M10
    ── Gate G2: parity, upgrade, device checks ──
 Stage 4  Cutover and release (M11)
@@ -113,7 +114,7 @@ command stays answered once it is sent (ADR 0003).
 | P9 | A released SDK | Gate of the final release | ADR 0002 item 7 | M11 |
 | P11 | Typed entities: the tilt position of a cover, and a way to withdraw an attribute. **Done**; what stays different is in section 5.1 ([#223](https://github.com/unfoldedcircle/integration-rust-sdk/issues/223)) | A living requirement of the cover; attributes Home Assistant no longer gives, such as the brightness of a light that is off | `cover-entity`, `light-entity`, `climate-entity`, `select-entity`, `media-player-entity` | M7a, M7d |
 | P12 | `TCP_NODELAY` on the connections of Remotes. **Done** ([#224](https://github.com/unfoldedcircle/integration-rust-sdk/issues/224)) | Several messages sent in one step arrived 40 ms late in spike S1 | — | — |
-| P14 | A driver that was suspended before it has read `enter_standby` makes a new connection after the wake-up ([#229](https://github.com/unfoldedcircle/integration-rust-sdk/issues/229)) | It can keep the dead connection, and the command of the button that woke the Remote goes to it | D-CL-9 | M5 |
+| P14 | A driver that was suspended before it has read `enter_standby` makes a new connection after the wake-up. **Done** ([#229](https://github.com/unfoldedcircle/integration-rust-sdk/issues/229)) | It could keep the dead connection, and the command of the button that woke the Remote went to it | D-CL-9 | M5 |
 
 Not prerequisites, because the SDK has them: a token for an external driver
 (`IntegrationBuilder::auth_token`, read by the driver from an environment variable, D-DR-11);
@@ -156,7 +157,7 @@ tasks), then one to three implementation pull requests into `sdk-migration`.
 
 | Change | Content | Spec impact | Needs |
 |---|---|---|---|
-| **M1** `sdk-workspace` | The workspace of section 3; the driver of today moved to `crates/legacy` unchanged; lints, release profile, toolchain, `tracing`; a skeleton `intg-hass` on the pinned SDK that answers the version and metadata requests from the embedded `driver.json`; CI (fmt, clippy, test, deny, headers, OpenSpec); version from the manifest with a tag check; packaging per S2 with a preview identifier | `packaging-release` MODIFIED (D-PK-1, 2, 3, 6, 7, 8), `driver-runtime` MODIFIED (D-DR-2, D-DR-3) | S2, P7 |
+| **M1** `sdk-workspace` | The workspace of section 3; the driver of today moved to `crates/legacy` unchanged; lints, release profile, toolchain, `tracing`; a skeleton `intg-hass` on the pinned SDK that answers the version and metadata requests from the embedded `driver.json`; CI (fmt, clippy, test, deny, headers, OpenSpec); the version logic of today with a check of tag against manifest; packaging and the container image per ADR 0004 with the archives of today | `packaging-release` MODIFIED (D-PK-1, D-PK-4, D-PK-6, D-PK-7; of D-PK-5 the macOS archive), `driver-runtime` MODIFIED (D-DR-1 the option `-c`, D-DR-3) | S2, P7 |
 | **M2** `ha-simulation` | `fake-ha`: the fake server of `tests/ha_connection.rs` as a crate, extended to states, events, services, the component's messages, media browsing and an Assist pipeline, scripted and with recorded activity | none (test tooling) | M1 |
 | **M3** `ha-client` | `ha-client` on Tokio: a protocol core without I/O (authentication, identifiers, requests, subscriptions, component detection, heartbeat, reconnect state machine with injected time) and a Tokio layer on `ucr-ws-client`; a typed API with events on a channel; the connection tests ported; a better check for the component | `home-assistant-connection` MODIFIED (D-HA-3), ADR 0005 (client crate with a core without I/O) | M2, P8 |
 | **M4** `settings-store` | The stored settings read as they are without the `config` crate; written as a whole file; the token files; `disconnect_in_standby` read and ignored; the named environment variables; fixtures of every stored format | `driver-configuration` MODIFIED (D-CL-5, D-DC-4, D-DC-9, D-DR-1, D-DR-7) | M1 |
@@ -168,8 +169,8 @@ tasks), then one to three implementation pull requests into `sdk-migration`.
 | **M7d** `media-player` | The media player with its attributes and commands, the media position time, browsing and searching through the SDK's media browser | `media-player-entity`, `media-browsing` MODIFIED (D-MP-5, D-MP-13, D-MB-3, D-MB-4, D-MB-7, D-MB-13) | M6 |
 | **M8** `setup-flow` | The setup as a flow of the SDK: the checkbox `expert`, the address page that checks the connection, the expert settings after it without `disconnect_in_standby`, input shown again with its error, one set of limits, the page for connection data of the Remote, texts from catalogs in every language of the Remote | `driver-setup` MODIFIED (D-CL-5, D-DS-2 to D-DS-10) | M4, M5 |
 | **M9** `voice-assist` | The voice assistant entity with profiles, a voice session of the SDK with the Assist pipeline, events and errors, the end of a session when a connection ends | `voice-assist` MODIFIED (D-VA-3, D-VA-6, D-VA-12 to D-VA-14, D-VA-16) | M6, P6 |
-| **M10** `runtime-and-release` | Environment and token of an external driver, advertisement, tracing, the tools as a crate, the container image, README and documentation | `driver-runtime`, `packaging-release` MODIFIED (D-DR-5, D-DR-8, D-DR-11 to D-DR-19, D-PK-4, D-PK-5) | M7, M8, M9 |
-| **M11** `cutover` | Gate G2; the real identifier and name; `crates/legacy` and Actix removed; a maintenance branch off `main`; `sdk-migration` merged into `main`; release | `packaging-release` MODIFIED | all, P9 |
+| **M10** `runtime-and-release` | Environment and token of an external driver, advertisement, tracing, the tools as a crate and in the releases, README and documentation | `driver-runtime`, `packaging-release` MODIFIED (D-DR-5, D-DR-8, D-DR-11 to D-DR-19, D-PK-5) | M7, M8, M9 |
+| **M11** `cutover` | Gate G2; `crates/legacy` and Actix removed; a maintenance branch off `main`; `sdk-migration` merged into `main`; release | `packaging-release` MODIFIED | all, P9 |
 
 Order: M1 first. M2, then M3; M4 next to them. S1 and the SDK prerequisites run meanwhile.
 After gate G1: M5, M6, then M7a to M7d, M8 and M9 in parallel, then M10 and M11.
@@ -211,7 +212,7 @@ Taken (maintainers, 2026-12-23; the dispositions of the baseline have the detail
 |---|---|
 | The protocol of the Home Assistant component is kept exactly | `home-assistant-connection` |
 | The device state, who gets a change, changes after standby, strict input: the SDK's behaviour | D-CL-1, D-EC-11, D-EC-12, D-LT-6 |
-| The container image stays; a workspace; `cargo deny`; the version from the manifest; a preview identifier for pre-releases | D-PK-1 to D-PK-8 |
+| The container image stays; a workspace; `cargo deny`; the version as today, with a check of the tag (2026-12-23, instead of the version from the manifest in D-PK-7); one archive for the Remote with the name and content of today, and pre-releases as `hass` (2026-12-23, instead of D-PK-2 and D-PK-8) | D-PK-1 to D-PK-8 |
 | glibc instead of the static musl executable first decided in D-PK-1 and D-PK-4, since musl does not resolve `homeassistant.local`; a container image without a shell, also for arm64; container images of pre-releases, never as `latest` | ADR 0004 |
 | No read-only YAML file; no general `UC_` rule; no secure listener; no system mDNS library; authentication of the SDK | D-DR-1, 7, 8, 11, 15 |
 | The setup checks the connection, shows errors on the page, texts from catalogs; the checkbox stays `expert` | D-DS-2 to D-DS-7 |
@@ -226,7 +227,7 @@ Questions of this plan, decided with it:
 
 | # | Question | Decision | Used by |
 |---|---|---|---|
-| Q1 | Identifier and name of pre-releases | `hass_rs`, "Home Assistant (Preview)". A pre-release then has its own configuration directory, and the Home Assistant component, which files its connection data under `hass`, does not reach it: the upgrade and the component are tested with fixtures and with a release candidate under `hass` | M1 |
+| Q1 | Identifier and name of pre-releases | Changed on 2026-12-23 (WS-4): `hass`, "Home Assistant", as the released driver, in one archive compatible with the one of today. A pre-release takes the place of the released driver and uses its configuration directory. Whether the released driver can read the files after a pre-release has changed them is to be decided with the first change that writes them (M4). An archive for the installation as a custom integration can be added during or at the end of the move | M1 |
 | Q2 | Version line | `0.30.0-alpha.N`, `-beta.N`, `-rc.N`, `0.30.0`; `0.20.x` and `0.2x` stay for `main` | M1 |
 | Q3 | Typed entities of the SDK for every entity type, or raw ones for some | Typed everywhere: it gives the SDK's strict input (D-LT-6), and this driver is the SDK's acceptance test. S1 tries both with the light and confirms it in ADR 0003 | S1 |
 | Q4 | The driver of today as `crates/legacy` until the cutover | Yes (ADR 0002 item 5) | M1 |
@@ -236,13 +237,13 @@ Questions of this plan, decided with it:
 
 | Risk | Mitigation |
 |---|---|
-| The SDK changes for the entity model take long | M1 to M4 and S1 do not depend on them; G1 names exactly P1 to P5 and P14 |
+| The SDK changes for the entity model take long | M1 to M4 and S1 do not depend on them; G1 names exactly P1 to P5 |
 | Thousands of entities are too much for the registry of the SDK | S1 measured it: 3 kB each, no problem up to 5,000; G2 checks a Remote |
 | The glibc of the build is newer than the one of a Remote | The build image stays at Debian 12 (glibc 2.34 needed); M1 starts the executable on a Remote |
 | A fix on `main` is lost in the rewritten code | `crates/legacy` takes the merge; section 11 lists the fixes to make again; the parity scenarios run against both |
 | A rewritten conversion differs from today | The unit tests are carried over with their vectors; parity scenarios on `fake-ha` |
 | Behaviour that only a Remote or a real Home Assistant shows | A run against a real Home Assistant per change; device checks by the maintainers |
-| The component path cannot be tested with a pre-release (Q1) | The component is simulated in `fake-ha`; a release candidate under `hass` |
+| The component path is only tested late | The component is simulated in `fake-ha`; a pre-release runs as `hass` (Q1), so it can be tested on a Remote |
 | Voice has no tests today | M2 simulates an Assist pipeline; M9 brings the first tests |
 
 ## 11. Progress
@@ -250,9 +251,9 @@ Questions of this plan, decided with it:
 | Stage | State |
 |---|---|
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
-| 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P1 to P5 filed as [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230), P14 as [#229](https://github.com/unfoldedcircle/integration-rust-sdk/issues/229) |
+| 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 filed as [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | Not started |
+| 3 Migration changes | M1 `sdk-workspace` planned |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.

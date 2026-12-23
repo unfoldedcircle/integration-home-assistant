@@ -92,8 +92,9 @@ The driver moves from its own implementation of the Integration API to the Rust 
   with deltas against the living specs: a pull request with the plan of the change, then pull
   requests with its implementation, both into that branch. A change is archived there after its
   implementation has merged.
-- `main` is merged into `sdk-migration` regularly. A fix on `main` in code that the move rewrites
-  is made again on the branch, and the plan lists it.
+- `main` is merged into `sdk-migration` regularly. Until the implementation of the first change,
+  `sdk-workspace`, starts, the branch is rebased on `main` instead. A fix on `main` in code that
+  the move rewrites is made again on the branch, and the plan lists it.
 - The branch reaches `main` at the cutover, with its specs, ADRs and code.
 
 ## Tooling
