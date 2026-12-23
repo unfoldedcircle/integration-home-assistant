@@ -8,6 +8,8 @@ a pull request of this repository; `vX.Y.Z` is the release whose changelog names
 "Integration API" the API between a Remote and a driver, of the same repository;
 "hass-unfoldedcircle" is the Unfolded Circle component for Home Assistant
 (`JackJPowell/hass-unfoldedcircle`, `custom_components/unfoldedcircle`), all read on 2026-12-23.
+"ucr-ws-client v0.3.0" is the WebSocket client crate of the driver (`unfoldedcircle/ucr-ws-client`,
+tag `v0.3.0`).
 
 A requirement with a disposition rests on a quirk, or has a known defect next to it; see
 [dispositions.md](dispositions.md).
@@ -90,3 +92,73 @@ A requirement with a disposition rests on a quirk, or has a known defect next to
 | An aborted reconfiguration continues with the settings in effect | `src/controller/handler/setup.rs:68-70`, `:621-634`; #36 | D-DS-9 |
 | A driver that needs a setup refuses other requests | `src/controller/handler/r2_request.rs:61-89`, `:94-125`; `src/controller/mod.rs:37-42`; `src/server/ws/connection.rs:470-472` | D-DS-11 |
 | A driver that needs a setup connects once it has connection data | `src/controller/mod.rs:31-36`, `:133-144`; `src/controller/handler/r2_event.rs:26-31`; `src/controller/handler/ha_connection.rs:28-34`, `:95-121`; PR 60, PR 61; v0.11.0 ("Avoid initial failed Home Assistant login attempt") | — |
+
+## home-assistant-connection
+
+"HA WebSocket API" is the page "WebSocket API" of the Home Assistant developer documentation;
+"HA core" is the source of Home Assistant (`home-assistant/core`), read on 2026-12-23.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| The driver talks to Home Assistant over one WebSocket connection | `src/client/mod.rs:151-167`, `:565-603`; `src/controller/handler/ha_connection.rs:104-109`, `:128-135`; `README.md` "Network requirements"; v0.2.0 (TLS client); v0.20.0 and PR 137 | — |
+| The certificate of the server is validated unless that is switched off | `src/client/mod.rs:866-868`; `Cargo.toml:51` (the verifier of the system); `src/configuration.rs:151-154`, `:72-73`; `README.md` "Network requirements" and "Environment Variables"; v0.13.0, PR 71 and PR 73; also `src/client/mod.rs:866-868`; `src/configuration.rs:72-73`, `:151-154`; `src/util/env.rs:12-16`; `Cargo.toml:51` (the feature `rustls-platform-verifier`); ucr-ws-client v0.3.0 `src/config.rs:188-202`; `README.md` "Network requirements" and "Environment Variables"; PR 71, PR 73; v0.13.0 | — |
+| A message is limited to the configured maximum frame size | `src/client/mod.rs:846`, `:857-861`; `tests/ha_connection.rs:432-459`; `README.md` "Home Assistant requirements"; also `src/client/mod.rs:846`, `:857-861`; ucr-ws-client v0.3.0 `src/config.rs:150-169`; `tests/ha_connection.rs` `fragmented_message_within_the_size_limit_is_accepted`, `fragmented_message_above_the_size_limit_drops_the_connection`; `README.md` "Home Assistant requirements" | — |
+| The driver authenticates with the access token | `src/client/mod.rs:416-424`; `tests/ha_connection.rs:309-320`; HA WebSocket API "Authentication phase" | — |
+| A rejected token is not tried again | `src/client/mod.rs:425-441`; `src/client/ws_handler.rs:196-204`; `tests/ha_connection.rs:400-413`; v0.18.0 and PR 100 | — |
+| Requests are numbered from 1 on each connection | `src/client/mod.rs:218-221`; `src/client/ws_handler.rs:99-100`, `:156-182`; `tests/ha_connection.rs:335-352`; HA WebSocket API "Message format" | D-HA-1 |
+| An answer is matched by its identifier | `src/client/mod.rs:277-285`, `:294-299`, `:403-414`, `:468-469` | D-HA-4 |
+| A message the driver cannot read ends the connection | `src/client/mod.rs:267-273`, `:559-563`, `:888-903`; `src/client/messages.rs:210-227`; `tests/ha_connection.rs:415-430` | — |
+| A connection the driver ends on purpose is closed normally | `src/client/messages.rs:199-208`, `:229-236`; `src/client/ws_handler.rs:185-205`; `src/client/mod.rs:240-249`; `tests/ha_connection.rs:461-483` | — |
+| The driver asks for the Home Assistant component after the authentication | `src/client/mod.rs:442-467`, `:605-625`, `:300-333`; `src/client/ws_handler.rs:165-166`; v0.10.0 and PR 58; hass-unfoldedcircle `websocket.py` (`ws_get_info`) | D-HA-8 |
+| A component that becomes available later is found | `src/client/mod.rs:208-209`, `:779-821`; `src/client/get_states.rs:64`; `src/client/get_entities.rs:63`; PR 58 | D-HA-1, D-HA-3 |
+| Without the component the driver subscribes to all state changes | `src/client/mod.rs:305-311`, `:363-373`, `:648-667`; `tests/ha_connection.rs:309-320`; HA WebSocket API "Subscribe to events" | — |
+| The own subscription ends when the component is found later | `src/client/mod.rs:321-333`, `:627-646`; HA WebSocket API "Unsubscribing from events" | — |
+| A state change is read from the event of a subscription | `src/client/mod.rs:479-494`, `:550-556`; `src/client/model.rs:90-110`; `src/client/event.rs:32-51`; hass-unfoldedcircle `websocket.py` (`subscribe_entities_events`, `ws_subscribe_entities_event`); PR 141 (`time_fired`) | D-HA-5 |
+| Without the component the driver asks for all states | `src/client/get_states.rs:80-87`; `src/client/get_entities.rs:85-93`; `src/client/get_states.rs:100-150`; `src/client/mod.rs:374-402`; HA WebSocket API "Fetching states" | D-HA-1 |
+| With the component the driver subscribes to the entities of the Remote | `src/client/mod.rs:331-333`, `:346-362`, `:722-751`; `src/client/mod.rs:481-494`; v0.10.0 and PR 58; hass-unfoldedcircle `websocket.py` (`ws_subscribe_entities_event`, `subscribe_entities_events`) | D-HA-2, D-HA-5 |
+| A changed subscription replaces the one before | `src/client/subscribed_entities.rs:12-27`; `src/client/mod.rs:753-777`; hass-unfoldedcircle `websocket.py` (`ws_unsubscribe_entities_event`) | D-HA-2, D-HA-7 |
+| With the component the driver subscribes to the entities configured in Home Assistant | `src/client/mod.rs:326-329`, `:334-345`, `:495-539`, `:669-695`; v0.10.0 and PR 58; hass-unfoldedcircle `websocket.py` (`ws_configure_event`, `configure_entities_events`, `send_configuration_to_remote`) and `config_flow.py` (the states that are sent) | D-HA-2 |
+| The configuration subscription is renewed for a name and with each subscription change | `src/client/set_remote_id.rs:12-23`; `src/client/subscribed_entities.rs:21-24`; `src/client/mod.rs:697-720`; `src/controller/handler/r2_response.rs:20-38`; `src/controller/handler/ha_connection.rs:152-163`; hass-unfoldedcircle `websocket.py` (`ws_configure_unsubscribe_event`) | D-HA-7 |
+| With the component the driver asks the component for states | `src/client/get_states.rs:66-79`; `src/client/get_entities.rs:64-84`; `src/client/mod.rs:374-402`; v0.12.0 and PR 62; hass-unfoldedcircle `websocket.py` (`ws_get_states`) | D-HA-1, D-HA-6 |
+| The name of the Remote is sent as client_id | `src/client/mod.rs:207`, `:682`, `:708`, `:739`, `:765`; `src/client/get_states.rs:26`, `:74`; `src/client/get_entities.rs:25`, `:79`; `src/controller/handler/r2_response.rs:20-38` | D-HA-7 |
+| A command is sent as a service call that is not waited for | `src/client/service/mod.rs:42-46`, `:95-108`, `:118-119`; `src/client/model.rs:73-88`; `src/client/service/switch.rs:12-22`; HA WebSocket API "Calling a service action" | D-HA-4 |
+| The heartbeat is an API ping or a WebSocket ping frame | `src/client/mod.rs:226-260`, `:468`, `:847-849`, `:869`, `:873-882`; `tests/ha_connection.rs:524-539`, `:561-578`; v0.6.0; HA WebSocket API "Pings and pongs" | — |
+| The driver reads how sensors are displayed | `src/client/mod.rs:461-463`; `src/client/get_states.rs:42-45`; `src/client/get_entities.rs:43-45`; `src/client/entity_registry.rs:23-38`, `:129-164`; `src/client/translations.rs:115-134`, `:168-205`; `src/client/mod.rs:191`; v0.19.0, #85 and PR 120; v0.19.1 and PR 126 | — |
+| Requests for sensor display are best effort | `src/client/entity_registry.rs:48-87`, `:126-142`, `:166-188` | — |
+| Voice uses the Assist pipeline requests and binary audio | `src/client/assist/call_pipeline.rs:20-76`, `:97-126`; `src/client/assist/mod.rs:14-41`; `src/client/model.rs:301-316`; `src/client/mod.rs:540-549`, `:591-603`; `src/client/event.rs:151-153`; v0.14.0 and PR 78 | — |
+| Media is browsed and searched with the requests of the media player | `src/client/media_player_browsing.rs:26`, `:42-92`, `:101-135`, `:163-173`; v0.18.0 and PR 100 (the time limit); v0.20.0 and PR 139 | — |
+| Message tracing does not show the access token | `src/client/mod.rs:170`, `:201-202`, `:263-265`, `:573-580`, `:592-596`; `src/configuration.rs:53-60`; `README.md` "Environment Variables" | — |
+
+## connection-lifecycle
+
+"ucr-ws-client v0.3.0" is the WebSocket client crate the driver uses for the connection
+(`unfoldedcircle/ucr-ws-client`, tag `v0.3.0`, there named `actix-ws-client`). A name in
+`tests/ha_connection.rs` is a test of that file.
+
+| Requirement | Evidence | Disposition |
+|---|---|---|
+| The driver connects when a Remote asks for it | `src/controller/mod.rs:144` (the state at start); `src/controller/handler/r2_event.rs:26-34`; `src/controller/handler/ha_connection.rs:92-169`; `src/controller/handler/setup.rs:556-561`, `:621-634`; `tests/ha_connection.rs` `connect_authenticates_and_reports_connected`; #43; v0.7.0 | D-CL-4 |
+| There is one connection at a time | `src/controller/handler/ha_connection.rs:104-109`; `tests/ha_connection.rs` `second_connect_request_does_not_open_a_second_connection`; #39, PR 100; v0.18.0; v0.6.0 | — |
+| A connect request is answered with the device state | `src/controller/handler/r2_event.rs:26-34`; `src/controller/mod.rs:194-204` | D-CL-1 |
+| A connection uses the address, the token and the settings of its start | `src/controller/handler/ha_connection.rs:111-135`; `src/client/mod.rs:151-216`, `:843-886`; `src/controller/handler/setup.rs:185-186`; PR 73; v0.13.0 | D-CL-12 |
+| A connection attempt is limited in time | `src/client/mod.rs:853-856`; `src/configuration.rs:133-142`; ucr-ws-client v0.3.0 `src/config.rs:61-65`; #47, PR 48; v0.7.0 | D-CL-13 |
+| The driver is connected once it is authenticated and gets entity changes | `src/client/mod.rs:416-467`, `:300-317`, `:363-373`; `src/client/messages.rs:138-149`; `src/controller/handler/ha_connection.rs:40-43`; `src/controller/handler/r2_request.rs:127-134`; `tests/ha_connection.rs` `connect_authenticates_and_reports_connected`; PR 100; v0.18.0 | D-CL-2 |
+| The device state mirrors the connection to Home Assistant | `src/controller/mod.rs:144`; `src/controller/handler/ha_connection.rs:28-65`, `:78-82`, `:136-143`; `src/controller/handler/setup.rs:72-73`; `tests/ha_connection.rs` (every test observes the device states) | D-CL-1, D-CL-14 |
+| The device state is sent to the Remotes that are awake | `src/controller/mod.rs:174-185`, `:194-224`; `src/controller/handler/r2_connection.rs:11-18`; `src/controller/handler/r2_request.rs:81-85` | D-CL-1, D-CL-2, D-CL-3 |
+| A lost connection is made again | `src/client/ws_handler.rs:120-134`; `src/controller/handler/ha_connection.rs:44-50`; ucr-ws-client v0.3.0 `src/core/mod.rs:307-321`, `:325-346`; `tests/ha_connection.rs` `lost_connection_is_reconnected_with_a_new_session`; #39, PR 100; v0.18.0 | — |
+| A failed connection attempt is repeated | `src/client/ws_handler.rs:135-138`; ucr-ws-client v0.3.0 `src/core/mod.rs:283-293`; `tests/ha_connection.rs` `unreachable_server_is_retried_until_it_is_back` | — |
+| The reconnect delay grows from the initial to the maximum delay | `src/client/mod.rs:852`, `:862-865`; ucr-ws-client v0.3.0 `src/core/backoff.rs:16-47`, `src/core/mod.rs:454-477`; `tests/ha_connection.rs` `reconnect_delay_above_its_maximum_still_connects` | D-CL-7 |
+| The reconnect delay starts over after a connection that lasted | ucr-ws-client v0.3.0 `src/config.rs:111-119`, `src/core/mod.rs:415-425`, `:164-170`; `src/controller/handler/ha_connection.rs:128-135` (a new client for every connection that is started); PR 137; v0.20.0 | D-CL-7 |
+| The driver gives up after the configured number of retries | `src/client/mod.rs:870-872`; `src/client/ws_handler.rs:139-145`; `src/client/actor.rs:19-27`; `src/controller/handler/ha_connection.rs:51-64`; ucr-ws-client v0.3.0 `src/core/mod.rs:459-468`; `tests/ha_connection.rs` `reconnect_attempt_limit_ends_in_error_state`; PR 35; v0.5.1 | D-CL-8 |
+| A rejected access token is not tried again | `src/client/mod.rs:425-441`; `src/controller/handler/ha_connection.rs:35-39`; `tests/ha_connection.rs` `invalid_token_ends_in_error_state_without_reconnecting` | D-CL-1, D-CL-10 |
+| A connection the driver cannot use is closed and made again | `src/client/mod.rs:267-273`, `:363-378`, `:559-563`; `src/client/messages.rs:210-227`; `src/client/ws_handler.rs:185-195`; ucr-ws-client v0.3.0 `src/core/mod.rs:217-229`; `tests/ha_connection.rs` `invalid_message_closes_the_session_and_reconnects`; v0.7.0 ("Immediately close HA WS connection in case of a protocol error"); `tests/ha_connection.rs` `fragmented_message_above_the_size_limit_drops_the_connection` | D-CL-11 |
+| A disconnect request closes the connection for good | `src/controller/handler/r2_event.rs:35-37`; `src/controller/handler/ha_connection.rs:69-90`; `src/client/messages.rs:199-208`; `src/client/ws_handler.rs:196-204`; ucr-ws-client v0.3.0 `src/core/mod.rs:181-211`; `tests/ha_connection.rs` `disconnect_request_closes_the_connection_for_good`, `disconnect_request_stops_a_running_reconnection`; PR 100; v0.18.0 | — |
+| Standby disconnects and wake-up connects when the setting says so | `src/controller/handler/r2_event.rs:38-50`; `src/configuration.rs:146-150`, `:262-264`; `tests/ha_connection.rs` `standby_disconnects_and_wakeup_reconnects`; #50, PR 51; v0.8.0 | D-CL-4, D-CL-9 |
+| Without the setting the connection stays through standby | `src/controller/handler/r2_event.rs:38-50`; `src/controller/mod.rs:174-179` | D-CL-3, D-CL-5 |
+| The connection does not depend on a connected Remote | `src/controller/handler/r2_connection.rs:34-39` | D-CL-4 |
+| The heartbeat uses ping messages of Home Assistant by default | `src/client/mod.rs:223-260`, `:468`; `src/client/ws_handler.rs:99-103`; `src/client/messages.rs:229-236`; `tests/ha_connection.rs` `api_heartbeat_pings_are_sent_and_keep_the_connection`, `unanswered_api_heartbeat_reconnects`; PR 38; v0.6.0 | D-CL-15 |
+| The heartbeat can use WebSocket ping frames | `src/client/mod.rs:847-849`, `:869`, `:873-882`; ucr-ws-client v0.3.0 `src/core/keepalive.rs:36-52`, `src/core/mod.rs:348-365`; `tests/ha_connection.rs` `ping_frame_heartbeat_keeps_the_connection_without_api_pings` | D-CL-15 |
+| An interval of 0 switches the heartbeat off | `src/client/mod.rs:227-230`, `:849`, `:869` | D-CL-16 |
+| Defaults of the connection settings | `src/configuration.rs:157-171`, `:259-267`, `:282-291`, `:310-318` | D-CL-7, D-CL-8 |
+| What waits for Home Assistant ends with the connection | `src/client/ws_handler.rs:99-100`, `:128-129`, `:150-182`; `src/controller/handler/ha_connection.rs:145-164` | D-CL-17 |
+| The clock difference to Home Assistant outlives a connection | `src/controller/mod.rs:115-117`, `:148`; `src/controller/handler/ha_connection.rs:134`; `src/client/clock.rs:23-26`; `src/client/get_states.rs:164-170`; PR 141 | — |

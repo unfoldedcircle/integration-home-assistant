@@ -21,10 +21,10 @@ by a maintainer, decide every disposition marked "Open".
 
 ## 3. Batch 3 — Home Assistant connection
 
-- [ ] 3.1 Spec `home-assistant-connection`, the WebSocket API at the wire, with the messages of the Home Assistant component
-- [ ] 3.2 Spec `connection-lifecycle`
-- [ ] 3.3 Traceability and dispositions
-- [ ] 3.4 Review
+- [x] 3.1 Spec `home-assistant-connection`, the WebSocket API at the wire, with the messages of the Home Assistant component
+- [x] 3.2 Spec `connection-lifecycle`
+- [x] 3.3 Traceability and dispositions
+- [x] 3.4 Review; the open dispositions were decided as proposed on 2026-12-23: D-HA-4, D-HA-5, D-CL-4, D-CL-5, D-CL-6, D-CL-7, D-CL-8; D-HA-3 is a fix with the move to the SDK
 
 ## 4. Batch 4 — entity types 1
 

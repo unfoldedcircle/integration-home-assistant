@@ -273,14 +273,15 @@ of the other sources in effect.
 
 ### Requirement: Connection data of the Remote is read for each connection and never stored
 
-The driver SHALL read the two files each time it needs the address or the token, so that new
-connection data is used by the next connection without a restart. It SHALL NOT write their
-content into the stored file.
+The driver SHALL read the two files each time it starts a connection, so that new connection
+data is used by the next connection that is started, without a restart of the driver. It SHALL
+NOT write their content into the stored file. When a connection is started is defined by
+`connection-lifecycle`.
 
 #### Scenario: The Remote provides a new token
 
 - **GIVEN** a driver that is connected with the token of the file `ws-ha-api`
-- **WHEN** the content of the file changes and the driver connects again
+- **WHEN** the content of the file changes, and the driver is asked to disconnect and to connect again
 - **THEN** it authenticates with the new token
 
 #### Scenario: Setup while the Remote provides the connection data
