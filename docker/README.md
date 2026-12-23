@@ -23,6 +23,12 @@ docker build -t integration-hass .
 
 See [build script](build.sh) for more information, e.g. optional configuration file and build labels.
 
+An image built this way doesn't advertise the integration on the network: the build script builds without an mDNS
+feature. The published image is built with the `mdns-sd` feature. See [How to Build and Run](../README.md#build).
+
+The binary is linked against the C library of the build system. Build it on a system with the same or an older glibc
+version than the Debian release of the image.
+
 ## Run
 
 To run the Home Assistant integration you need the Home Assistant server API URL and a long-lived access token.
@@ -63,7 +69,7 @@ docker run --rm --name uc-intg-hass \
   - A long-lived access token must be created in the Home Assistant user profile (your name, bottom left).
 - Why is this in a subdirectory?
   - To reduce the build context. After building debug & release versions the full project can easily reach multiple
-    gigabytes instead of just a few megabytes for the static release binary.
+    gigabytes instead of just a few megabytes for the release binary.
 - Why just a Linux container?
   - Our main development environment is Linux and our resources are limited.
   - We happily accept PRs to support other architectures.
