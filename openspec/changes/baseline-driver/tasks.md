@@ -34,9 +34,9 @@ by a maintainer, decide every disposition marked "Open".
 
 ## 5. Batch 5 — entity types 2
 
-- [ ] 5.1 Specs `sensor-entity`, `number-entity`, `select-entity`, `remote-entity`
-- [ ] 5.2 Traceability and dispositions
-- [ ] 5.3 Review
+- [x] 5.1 Specs `sensor-entity`, `number-entity`, `select-entity`, `remote-entity`
+- [x] 5.2 Traceability and dispositions
+- [ ] 5.3 Review (D-RM-6 was decided with D-LT-6 on 2026-12-23)
 
 ## 6. Batch 6 — media and voice
 
