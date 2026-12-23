@@ -163,7 +163,13 @@ pub fn handle_media_player(msg: &EntityCommand) -> Result<(String, Option<Value>
             if let Some(media_type) = params.get("media_type").and_then(|v| v.as_str()) {
                 data.insert("media_content_type".into(), media_type.into());
             }
-            if let Some(action) = params.get("play_media_action").and_then(|v| v.as_str()) {
+            // `play_media_action` is the name of the entity feature. It was wrongly used as parameter name in earlier
+            // versions and is still accepted for existing clients.
+            if let Some(action) = params
+                .get("action")
+                .or_else(|| params.get("play_media_action"))
+                .and_then(|v| v.as_str())
+            {
                 let enqueue = match action {
                     "PLAY_NOW" => "play",
                     "PLAY_NEXT" => "next",
@@ -176,6 +182,12 @@ pub fn handle_media_player(msg: &EntityCommand) -> Result<(String, Option<Value>
             ("play_media".into(), Some(data.into()))
         }
         MediaPlayerCommand::ClearPlaylist => ("clear_playlist".into(), None),
+        // the press_and_hold feature is not offered: there is no command to stop
+        MediaPlayerCommand::StopSend => {
+            return Err(ServiceError::BadRequest(
+                "stop_send command is not supported".into(),
+            ));
+        }
     };
 
     Ok(result)
@@ -270,6 +282,48 @@ mod tests {
             matches!(result, Err(ServiceError::BadRequest(_))),
             "Invalid value must return BadRequest, but got: {:?}",
             result
+        );
+    }
+
+    #[rstest]
+    #[case("action", "PLAY_NOW", "play")]
+    #[case("action", "PLAY_NEXT", "next")]
+    #[case("action", "ADD_TO_QUEUE", "add")]
+    #[case("action", "replace", "replace")]
+    #[case("play_media_action", "PLAY_NEXT", "next")]
+    fn play_media_cmd_maps_action_to_enqueue(
+        #[case] param: &str,
+        #[case] action: &str,
+        #[case] enqueue: &str,
+    ) {
+        let cmd = new_entity_command(
+            "play_media",
+            json!({ "media_id": "42", "media_type": "album", param: action }),
+        );
+
+        let (service, data) = handle_media_player(&cmd).expect("Valid command must return Ok");
+
+        assert_eq!("play_media", service);
+        assert_eq!(
+            Some(json!({
+                "media_content_id": "42",
+                "media_content_type": "album",
+                "enqueue": enqueue
+            })),
+            data
+        );
+    }
+
+    #[test]
+    fn play_media_cmd_without_action_omits_enqueue() {
+        let cmd = new_entity_command("play_media", json!({ "media_id": "42", "media_type": "" }));
+
+        let (service, data) = handle_media_player(&cmd).expect("Valid command must return Ok");
+
+        assert_eq!("play_media", service);
+        assert_eq!(
+            Some(json!({ "media_content_id": "42", "media_content_type": "" })),
+            data
         );
     }
 }

@@ -81,6 +81,11 @@ impl Handler<CallService> for HomeAssistantClient {
                 "Voice Assistant doesn't support sending entity service commands! Ignoring call"
                     .to_string(),
             )),
+            // EntityType is non-exhaustive: web view and any type added by a newer uc_api
+            _ => Err(ServiceError::BadRequest(format!(
+                "{} entity is not supported! Ignoring call",
+                msg.command.entity_type
+            ))),
         }?;
         info!(
             "[{}] Calling {} service '{service}'",
