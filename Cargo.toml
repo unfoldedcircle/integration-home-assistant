@@ -42,7 +42,18 @@ uc_api = { git = "https://github.com/unfoldedcircle/api-model-rs", tag = "v0.27.
 #uc_api = { git = "https://github.com/unfoldedcircle/api-model-rs", rev = "3431420d3a0e604380527ad81561f6a9a8725a92", features = ["prost"] }
 
 # WebSockets server
-actix-web = { version = "4.11", features = ["rustls-0_23"] }
+# All default features except `cookies`: not used, and it pins an outdated version of the cookie crate
+actix-web = { version = "4.11", default-features = false, features = [
+    "macros",
+    "compress-brotli",
+    "compress-gzip",
+    "compress-zstd",
+    "http2",
+    "unicode",
+    "compat",
+    "ws",
+    "rustls-0_23",
+] }
 actix-ws = "0.4"
 actix = "0.13"
 rustls = { version = "0.23" }
