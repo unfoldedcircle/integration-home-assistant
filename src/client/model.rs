@@ -92,6 +92,8 @@ pub(super) struct Target {
 pub(super) struct Event {
     //pub event_type: String,  // not used, we only listen to `state_changed`
     pub data: EventData,
+    /// Time the event was fired, on the clock of the Home Assistant server.
+    pub time_fired: Option<String>,
     // other properties omitted, not required
 }
 

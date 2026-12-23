@@ -70,6 +70,9 @@ serde_with = "3"
 
 rust-fsm = "0.8"
 
+# Home Assistant timestamps. Already part of the build as a dependency of uc_api.
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+
 clap = { version = "4", features = ["derive"] }
 config = { version = "0.15", default-features = false, features = ["yaml", "json"] }
 const_format = "0.2"

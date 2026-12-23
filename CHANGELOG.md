@@ -14,6 +14,10 @@ _Changes in the next release_
 ### Changed
 - Development: plan work with OpenSpec and Architecture Decision Records.
 - Update the `uc_api` crate to 0.27.1. The driver reports this version as its API version.
+- Media player: `media_position_updated_at` is converted from the clock of the Home Assistant server to the clock of
+  the host the integration is running on. The media position shown on the Remote is no longer off by the difference
+  of the two clocks. The clock difference is learned from the Home Assistant events; until the first event arrives,
+  the timestamp is passed on as before.
 
 ---
 
