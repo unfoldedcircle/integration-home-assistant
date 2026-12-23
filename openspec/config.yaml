@@ -12,10 +12,12 @@ context: |
 
   `main` holds the released driver, written in Rust (edition 2024), and is the release branch:
   patch releases are made from it. Today the driver implements the Integration API itself, with
-  Actix. It is planned to move to the Rust integration SDK `ucr-integration`
-  (https://github.com/unfoldedcircle/integration-rust-sdk) on a long-lived branch; the decision
-  and its plan will be recorded as an ADR and a migration plan when that work starts. Until
-  then the living specs in openspec/specs/ describe the driver as it is released.
+  Actix. It moves to the Rust integration SDK `ucr-integration`
+  (https://github.com/unfoldedcircle/integration-rust-sdk), with Tokio and without Actix
+  (ADR 0002). The roadmap is docs/sdk-migration/PLAN.md: the work happens on the long-lived
+  branch `sdk-migration`, as changes with deltas against the living specs, and reaches `main`
+  at the cutover. The living specs in openspec/specs/ state what the driver does; the
+  dispositions of the archived change baseline-driver record what was decided for the move.
 
   Users are owners of a Remote. An upgrade must not cost them their setup: entity identifiers,
   the stored configuration (the Home Assistant address and access token, the connection

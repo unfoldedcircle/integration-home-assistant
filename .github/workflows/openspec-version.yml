@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - sdk-migration
     paths:
       - "**/*.md"
       - ".gitignore"
@@ -17,6 +18,7 @@ on:
   pull_request:
     branches:
       - main
+      - sdk-migration
     paths:
       - "**/*.md"
       - ".gitignore"

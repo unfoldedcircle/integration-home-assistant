@@ -80,6 +80,22 @@ Until the first stable release of the driver on the Rust integration SDK, an acc
 longer fits is **amended in place**, with an `Amended` row in its header. After that release ADRs
 are **immutable** — a changed mind is a _new_ ADR whose `Supersedes:` field names the old one.
 
+## The move to the Rust integration SDK
+
+The driver moves from its own implementation of the Integration API to the Rust integration SDK
+([ADR 0002](adr/0002-move-the-driver-to-the-rust-integration-sdk.md)). The roadmap is
+[docs/sdk-migration/PLAN.md](sdk-migration/PLAN.md).
+
+- **`main` is the released driver.** It gets fixes and patch releases. The living specs on
+  `main` state what it does.
+- **The move happens on the long-lived branch `sdk-migration`.** Each step is an OpenSpec change
+  with deltas against the living specs: a pull request with the plan of the change, then pull
+  requests with its implementation, both into that branch. A change is archived there after its
+  implementation has merged.
+- `main` is merged into `sdk-migration` regularly. A fix on `main` in code that the move rewrites
+  is made again on the branch, and the plan lists it.
+- The branch reaches `main` at the cutover, with its specs, ADRs and code.
+
 ## Tooling
 
 **Reading needs nothing** — it is all Markdown. **Authoring** needs Node 22.20+ and the OpenSpec
