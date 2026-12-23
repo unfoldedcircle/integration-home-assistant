@@ -80,7 +80,12 @@ does not work around it.
    the available entities or the entity states, it asks the driver to bring them up to date, which
    is done when the driver has connected and read them. After 5 seconds it answers with what the
    registry has, and the changes follow as events. The driver does not show the entities as
-   unavailable for that time.
+   unavailable for that time, unless an attempt to connect fails: the SDK then reports Home
+   Assistant as unreachable at once, and the entities are unavailable until the driver is
+   connected. This is accepted for now (maintainer, 2026-12-23) and stays an open question: how
+   often the first attempt after a wake-up fails, such as because the network is not back yet, is
+   only known from tests on a Remote. They decide whether the SDK has to wait longer, or whether a
+   Remote signals the wake-up too early.
 9. **As long as no entities were ever loaded, the available entities are answered with 503** and a
    code that names the reason: `DEVICE_UNREACHABLE`, `DEVICE_UNAUTHORIZED` or `ENTITIES_LOADING`.
    A Home Assistant that has no entities to offer gives an empty list.
@@ -132,6 +137,8 @@ Remotes different lists through the Home Assistant component.
   entities: gate G2 checks it on a Remote, and what fails there is a defect to fix.
 - When Home Assistant needs more than 5 seconds after a wake-up, a Remote shows the states of
   before the standby until the answer has come, such as a light that was switched off meanwhile.
+- When the first attempt to connect after a wake-up fails, a Remote shows the entities as
+  unavailable for a moment, about half a second if the second attempt succeeds (item 8).
 - A driver that does not run on the Remote can no longer stay connected through standby.
 - The reasons of item 9 reach a user only when the Integration API and the clients of a Remote know
   the codes; until then they see "service unavailable".
