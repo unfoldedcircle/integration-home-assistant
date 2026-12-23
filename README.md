@@ -40,7 +40,7 @@ The following HA entities are supported in the Unfolded Circle Remote:
   - Media browsing and searching (if supported by the entity) were added in version 0.16.0.
   - Group members are not supported.
 - [Number](https://developers.home-assistant.io/docs/core/entity/number)
-  - Requires core / Simulator version 0.82.0 or newer. Not yet available in a public firmware release.
+  - Requires Remote firmware 2.13.0 or newer, or core / Simulator version 0.82.0 or newer.
   - See [number entity mapping](#number-entity-mapping) for details.
 - [Remote](https://developers.home-assistant.io/docs/core/entity/remote)
   - Supported: on, off, toggle, command, sequence.
@@ -104,8 +104,9 @@ further interactions are possible:
 HA number, input number and counter entities are mapped to the Remote number entity:
 
 - The HA entity state is the `value` attribute. The `unavailable` and `unknown` HA states are mapped to the
-  `UNAVAILABLE` and `UNKNOWN` entity states with a `null` value, otherwise the entity state is `ON`. Floating point
-  artifacts are removed by rounding to 15 significant digits, as for sensor values.
+  `UNAVAILABLE` and `UNKNOWN` entity states with a `null` value, otherwise the entity state is `ON`. A HA state which is
+  not a number is mapped to `UNKNOWN` with a `null` value as well. Floating point artifacts are removed by rounding to
+  15 significant digits, as for sensor values.
 - The value range options `min`, `max` and `step` are taken from the HA entity attributes, `unit` from the
   `unit_of_measurement` attribute.
   - The smallest supported step size is 0.000001. A smaller HA step size is set to 0.000001.
@@ -119,7 +120,7 @@ HA number, input number and counter entities are mapped to the Remote number ent
   `duration`, `energy`, `humidity`, `illuminance`, `power`, `temperature` and `voltage`.
   - Other HA device classes are not mapped. The entity is a generic number with the HA unit.
   - HA `sound_pressure` is a measured sound level and isn't mapped to the Remote `audio_level` device class.
-  - `duration` is only mapped with a unit supported by the Remote: `ms`, `s`, `min`, `h`, `d`.
+  - `duration` is only mapped with a unit supported by the Remote: `ms`, `s`, `min`, `h`, `d`, or without a unit.
   - The HA unit is always passed on, there is no unit conversion in the Remote. Home Assistant already converts the
     value to the configured unit, e.g. °F for temperatures.
   - Input number helpers support device classes from Home Assistant 2026.11. Counters don't have a device class.
@@ -130,7 +131,8 @@ HA number, input number and counter entities are mapped to the Remote number ent
   - Input number and counter entities use the native HA increment and decrement services, unless a different step size
     is requested.
   - HA number entities don't provide such services: the new value is calculated from the current value and sent with
-    `set_value`. Quickly repeated commands are accumulated until Home Assistant reports the new value.
+    `set_value`. Quickly repeated commands are accumulated until Home Assistant reports the new value, for up to
+    2 seconds after a command.
 
 Limitations:
 
