@@ -46,7 +46,7 @@ The following HA entities are supported in the Unfolded Circle Remote:
   - Supported: on, off, toggle, command, sequence.
   - Activities and command learning / deleting are not supported.
 - [Select](https://developers.home-assistant.io/docs/core/entity/select)
-  - Requires core / Simulator version 0.68.0 or newer. Not yet available in a public firmware release.
+  - Requires Remote firmware 2.8.4 or newer, or core / Simulator version 0.68.0 or newer.
 - [Sensor](https://developers.home-assistant.io/docs/core/entity/sensor)
   - Numeric sensor values are sent as numbers. A sensor is numeric with the same rules as in Home Assistant: it has a
     unit of measurement, a state class, a display precision or a numeric device class (all except `date`, `enum`,
