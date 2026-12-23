@@ -72,6 +72,13 @@ pub const ENV_API_MSG_TRACING: &str = "UC_API_MSG_TRACING";
 /// Environment variable to disable TLS verification to the Home Assistant server.
 pub const ENV_DISABLE_CERT_VERIFICATION: &str = "UC_DISABLE_CERT_VERIFICATION";
 
+/// Default number of reconnect attempts of the driver versions 0.2.0 to 0.5.0.
+///
+/// A setup stores all settings, so an installation that was set up with one of these versions
+/// still has this limit in its user configuration, although nobody chose it: the driver gives up
+/// after 100 failed reconnect attempts. It is read as no limit, the default since version 0.5.1.
+const LEGACY_RECONNECT_ATTEMPTS: u32 = 100;
+
 /// Compiled-in driver metadata in json format.
 const DRIVER_METADATA: &str = include_str!("../resources/driver.json");
 
@@ -389,6 +396,13 @@ fn check_cfg_values(mut settings: Settings) -> Result<Settings, config::ConfigEr
         settings.hass.reconnect = Default::default();
     }
 
+    if settings.hass.reconnect.attempts == LEGACY_RECONNECT_ATTEMPTS {
+        info!(
+            "{LEGACY_RECONNECT_ATTEMPTS} reconnect attempts are the default of an old driver version: reconnecting without a limit"
+        );
+        settings.hass.reconnect.attempts = 0;
+    }
+
     if settings.hass.heartbeat.interval.as_secs() < 5
         || settings.hass.heartbeat.timeout.as_secs() < 5
         || settings.hass.heartbeat.timeout.as_secs() <= settings.hass.heartbeat.interval.as_secs()
@@ -517,6 +531,76 @@ mod tests {
             settings.hass.url.as_str(),
             "wss://ha.example.com/api/websocket"
         );
+    }
+
+    #[rstest]
+    #[case(100, 0)]
+    #[case(0, 0)]
+    #[case(99, 99)]
+    #[case(101, 101)]
+    fn reconnect_attempts_of_an_old_default_are_unlimited(
+        #[case] attempts: u32,
+        #[case] expected: u32,
+    ) {
+        let mut settings = Settings::default();
+        settings.hass.reconnect.attempts = attempts;
+
+        let settings = check_cfg_values(settings).unwrap();
+
+        assert_eq!(settings.hass.reconnect.attempts, expected);
+    }
+
+    /// The user configuration as the first driver version with a setup flow stored it (0.2.0).
+    #[test]
+    fn user_configuration_of_an_early_version_is_read() {
+        let file = env::temp_dir().join(format!(
+            "uc-intg-hass-test-{}-early-version.json",
+            std::process::id()
+        ));
+        fs::write(
+            &file,
+            r#"{
+              "hass": {
+                "url": "ws://ha.example.com:8123/api/websocket",
+                "token": "long-lived-token",
+                "connection_timeout": 3,
+                "max_frame_size_kb": 2048,
+                "reconnect": {
+                  "attempts": 100,
+                  "duration_ms": 2000,
+                  "duration_max_ms": 60000,
+                  "backoff_factor": 2.0
+                },
+                "heartbeat": {
+                  "interval_sec": 10,
+                  "timeout_sec": 30
+                }
+              }
+            }"#,
+        )
+        .unwrap();
+
+        let settings = load_configuration(None, Some(file.clone()));
+        let _ = fs::remove_file(&file);
+        let hass = settings.unwrap().hass;
+
+        // the stored values are used
+        assert_eq!(hass.url.as_str(), "ws://ha.example.com:8123/api/websocket");
+        assert_eq!(hass.token, "long-lived-token");
+        assert_eq!(hass.connection_timeout, 3);
+        assert_eq!(hass.max_frame_size_kb, 2048);
+        assert_eq!(hass.reconnect.duration, Duration::from_secs(2));
+        assert_eq!(hass.reconnect.duration_max, Duration::from_secs(60));
+        assert_eq!(hass.reconnect.backoff_factor, 2.0);
+        assert_eq!(hass.heartbeat.interval, Duration::from_secs(10));
+        assert_eq!(hass.heartbeat.timeout, Duration::from_secs(30));
+        // the default of that version is not a limit somebody chose
+        assert_eq!(hass.reconnect.attempts, 0);
+        // settings of later versions have their default
+        assert_eq!(hass.request_timeout, 6);
+        assert!(hass.disconnect_in_standby);
+        assert!(!hass.disable_cert_validation);
+        assert!(!hass.heartbeat.ping_frames);
     }
 
     #[test]

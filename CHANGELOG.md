@@ -10,6 +10,8 @@ _Changes in the next release_
 
 ### Fixed
 - The `action` parameter of the media-player `play_media` command was ignored: "play next" and "add to queue" didn't enqueue the media item.
+- An installation that was set up with driver version 0.2.0 to 0.5.0 gave up after 100 failed reconnect attempts to Home Assistant: the setup of these versions stored their default of 100 attempts. Stored 100 reconnect attempts are now read as unlimited, the default since version 0.5.1.
+- The values a user enters in the driver setup, including the Home Assistant access token, are no longer written to the log with the log level `debug`.
 
 ### Changed
 - Development: plan work with OpenSpec and Architecture Decision Records.

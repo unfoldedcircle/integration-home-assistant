@@ -99,7 +99,7 @@ impl Handler<SetDriverUserDataMsg> for Controller {
     type Result = Result<(), ServiceError>;
 
     fn handle(&mut self, msg: SetDriverUserDataMsg, ctx: &mut Self::Context) -> Self::Result {
-        debug!("[{}] {:?}", msg.ws_id, msg.data);
+        debug!("[{}] {}", msg.ws_id, describe_user_data(&msg.data));
 
         if self.sm_consume(&msg.ws_id, &SetupUserData, ctx).is_err() {
             return Err(BadRequest(
@@ -644,6 +644,20 @@ impl Handler<AbortDriverSetup> for Controller {
     }
 }
 
+/// Describe the setup input of a user for the log, without the entered values.
+///
+/// The values include the Home Assistant access token and must not be logged.
+fn describe_user_data(data: &IntegrationSetup) -> String {
+    match data {
+        IntegrationSetup::InputValues(values) => {
+            let mut fields: Vec<&str> = values.keys().map(String::as_str).collect();
+            fields.sort_unstable();
+            format!("input values of fields: {}", fields.join(", "))
+        }
+        IntegrationSetup::Confirm(confirm) => format!("confirm: {confirm}"),
+    }
+}
+
 fn parse_value<T: FromStr>(map: &HashMap<String, String>, key: &str) -> Option<T> {
     map.get(key).and_then(|v| T::from_str(v).ok())
 }
@@ -699,9 +713,27 @@ fn parse_with_ws_scheme(address: &str) -> Result<Url, url::ParseError> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_url;
+    use super::{describe_user_data, validate_url};
     use crate::errors::{ServiceError, ServiceError::BadRequest};
+    use std::collections::HashMap;
+    use uc_api::intg::IntegrationSetup;
     use url::Url;
+
+    #[test]
+    fn user_data_is_described_without_the_entered_values() {
+        let data = IntegrationSetup::InputValues(HashMap::from([
+            (
+                "url".to_string(),
+                "ws://ha.example.com:8123/api/websocket".to_string(),
+            ),
+            ("token".to_string(), "secret-token".to_string()),
+        ]));
+
+        assert_eq!(
+            describe_user_data(&data),
+            "input values of fields: token, url"
+        );
+    }
 
     fn url(url: &str) -> Result<Url, ServiceError> {
         match Url::parse(url) {
