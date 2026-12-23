@@ -1,0 +1,107 @@
+schema: spec-driven-with-adr
+
+# Project context — injected into every artifact so authors (human or agent) share it.
+context: |
+  integration-home-assistant is the Home Assistant integration driver for the Unfolded Circle
+  Remote Two and Remote 3. Towards the Remote it is a WebSocket server that speaks the
+  Integration API (https://github.com/unfoldedcircle/core-api/tree/main/integration-api); the
+  Remote is the client. Towards Home Assistant it is a client of the Home Assistant WebSocket
+  API: it authenticates with an access token, reads and follows entity states, calls services,
+  browses media and runs Assist pipelines for voice. License MPL-2.0; every source file carries
+  the copyright header.
+
+  `main` holds the released driver, written in Rust (edition 2024), and is the release branch:
+  patch releases are made from it. Today the driver implements the Integration API itself, with
+  Actix. It is planned to move to the Rust integration SDK `ucr-integration`
+  (https://github.com/unfoldedcircle/integration-rust-sdk) on a long-lived branch; the decision
+  and its plan will be recorded as an ADR and a migration plan when that work starts. Until
+  then the living specs in openspec/specs/ describe the driver as it is released.
+
+  Users are owners of a Remote. An upgrade must not cost them their setup: entity identifiers,
+  the stored configuration (the Home Assistant address and access token, the connection
+  settings) and the identity in `driver.json` (driver identifier, setup data schema) are a
+  compatibility contract.
+
+  The driver runs on the Remote (aarch64 Linux, battery powered, memory shared with the Remote's
+  own services and the UI), and also as an external driver on other hosts. It must not
+  busy-poll, must bound every queue, buffer and retry, and must not crash because of what Home
+  Assistant, a Remote or the network does. A Home Assistant installation can have thousands of
+  entities.
+
+  When the SDK does not fit, the answer is a question to the maintainers or a change to the SDK,
+  recorded in the change's design. Never a local workaround.
+
+  New dependencies are ask-first: name each with its license in the proposal. No GPL or other
+  licenses incompatible with shipping on the Remote. No forked libraries in the tree.
+
+  Verification, identical to what CI runs: `cargo fmt --all -- --check`;
+  `cargo clippy --features mdns-sd -- -D warnings`; `cargo test --features mdns-sd`. Behaviour
+  is verified with unit tests and with the connection tests against a fake Home Assistant
+  WebSocket server (`tests/ha_connection.rs`); what can only be verified on a Remote or against
+  a real Home Assistant is listed as a device check with what it was run on.
+
+  Never log secrets (Home Assistant access tokens, values of setup fields, certificates and
+  private keys).
+
+  Where things live: durable architecture decisions in docs/adr/ (amended in place until the
+  first stable release of the driver on the SDK, with an Amended row in the header; immutable
+  after it — supersede, never edit); behaviour in openspec/; guides in docs/ and the README.
+  `CHANGELOG.md` gets an entry for every user-visible change; commit messages follow
+  Conventional Commits.
+
+# Per-artifact rules — appended to the matching artifact's instructions.
+rules:
+  proposal:
+    - Name the Integration API messages and the API version the change depends on, and the
+      Home Assistant WebSocket API messages it adds or changes.
+    - Name every new dependency with its license.
+    - State whether the change affects what an existing installation has stored or refers to
+      (the configuration, entity identifiers, the `driver.json` identity) and how an upgrade
+      keeps working.
+  design:
+    - Open with a Current State Analysis (CSA) measured against a named commit — concrete
+      `file:line` references for what exists today, not estimates. For a change of the move to
+      the SDK, name the code the change replaces.
+    - If the change touches a risky surface (the Home Assistant connection with its reconnect
+      and heartbeat, authentication and tokens, standby and wake, the setup flow, files written
+      to the configuration directory, voice audio, task lifecycle and shutdown), include a
+      Failure Mode Analysis under Risks / Trade-offs, one line per mode in `[Risk] → Mitigation`
+      form.
+    - State every bound the change introduces (queue sizes, timeouts, retries, message sizes,
+      numbers of entities) and what happens when it is exceeded.
+    - For a change of the move to the SDK, list what the SDK does not provide for it and how
+      that is resolved (SDK issue, maintainer decision); a workaround is not a resolution.
+    - Under Migration Plan, state the verification target (unit tests, the fake Home Assistant,
+      a test client in the place of the Remote, device checks with what they run on).
+  specs:
+    - Requirements describe behaviour a user, a Remote or Home Assistant can observe (entity
+      states and attributes, setup screens, messages on the wire, timings, files an upgrade
+      must read); no file paths of the source tree, no internal names, no programming language.
+    - A requirement taken over from the released driver names its evidence (issue, pull request
+      or source location) in the change's traceability table, not in the requirement text.
+    - Add new behaviour as its own ADDED requirement instead of lengthening a MODIFIED one, so it
+      is checked against the 500-character limit the `specs` instruction of the schema describes.
+  tasks:
+    - Order phases by dependency and make them file-disjoint where possible, so independent
+      phases can run as parallel git-worktree agents. Call out cross-phase dependencies
+      explicitly.
+    - Every phase that adds or changes code lists its unit tests; a bug fix lists a test that
+      fails without the fix.
+    - List device checks separately from automated tests, with what each must run on (a Remote,
+      a Home Assistant version, the Home Assistant component).
+    - Include the `CHANGELOG.md` entry as an explicit checkbox.
+
+operations:
+  apply:
+    guidance:
+      - Run the verification lines of the project context before marking a task done; report
+        failures verbatim rather than summarizing them.
+  archive:
+    guidance:
+      - Archive only after the implementing pull request has merged, and name the pull request
+        in the archive summary.
+
+# The skills are installed per project and not tracked (`openspec init --scope project`, see
+# openspec/README.md). With this setting `openspec init` and `openspec update` keep that choice
+# and leave this file as it is.
+skillsScope: project

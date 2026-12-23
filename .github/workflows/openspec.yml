@@ -1,0 +1,47 @@
+# Validates the open OpenSpec changes and the living specs. See openspec/README.md.
+---
+name: "OpenSpec"
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "openspec/**"
+      - ".github/workflows/openspec.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "openspec/**"
+      - ".github/workflows/openspec.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  openspec:
+    name: Validate changes and specs
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # The version is pinned, see openspec/README.md.
+      - name: Validate the workflow schema, the open changes and the living specs
+        run: |
+          npx --yes @fission-ai/openspec@2.4.1 schema validate spec-driven-with-adr
+          npx --yes @fission-ai/openspec@2.4.1 validate --changes --strict --no-interactive
+          npx --yes @fission-ai/openspec@2.4.1 validate --specs --strict --no-interactive
