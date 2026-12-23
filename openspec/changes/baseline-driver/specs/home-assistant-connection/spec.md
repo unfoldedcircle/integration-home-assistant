@@ -96,9 +96,10 @@ What a Remote sees of it is defined by `connection-lifecycle`.
 ### Requirement: Requests are numbered from 1 on each connection
 
 Every request the driver sends after `auth_ok` SHALL have an `id`, a whole number. The first
-request of a connection SHALL have the identifier 1 and every further one a number that was not
-used on that connection. After a new connection the numbering SHALL start at 1 again, and nothing
-of the connection before SHALL be expected any more: no answer, no subscription and no event.
+request of a connection SHALL have the identifier 1 and every further one a higher number than
+the request sent before it. After a new connection the numbering SHALL start at 1 again, and
+nothing of the connection before SHALL be expected any more: no answer, no subscription and no
+event.
 
 #### Scenario: First request
 
@@ -320,9 +321,9 @@ the Remote that `entity-catalog` defines, and an empty text while it has none.
 ### Requirement: A command is sent as a service call that is not waited for
 
 For a command to an entity, the driver SHALL send `call_service` with `domain`, the domain of the
-entity identifier, `service`, `target.entity_id`, the entity identifier, and `service_data` where
-the command has data; without data the member SHALL be left out. Service and data are defined by
-the capability of the entity type. The driver SHALL NOT wait for the result of the call.
+entity identifier, `service`, `target.entity_id`, the entity identifier, and `service_data` as
+the capability of the entity type defines it for the command; for a command without service data
+the member SHALL be left out. The driver SHALL NOT wait for the result of the call.
 
 #### Scenario: Service call without data
 
