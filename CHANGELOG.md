@@ -18,6 +18,8 @@ _Changes in the next release_
 - Home Assistant rejected a request for the entities with the error `id_reuse` if the Unfolded Circle component became available while the integration was connected: the integration closed the connection and reconnected. Requests are now sent with increasing message ids.
 - Without the Unfolded Circle component in Home Assistant, its subscription messages are no longer sent with every entity subscription of the Remote. Home Assistant answered each of them with an `unknown_command` error.
 - The toggle command of switch and light entities called the Home Assistant service `Toggle` instead of `toggle`. It worked because Home Assistant falls back to the lower-case service name.
+- Light entities: the color temperature didn't work with a current Home Assistant version. The integration read and set it in mireds, which Home Assistant removed in the first half of 2026: the color temperature of a light was not shown, and a command setting it was rejected by Home Assistant, including a brightness sent with it. The color temperature is now read and set in Kelvin (requires Home Assistant 2022.11 or newer).
+- Light entities: a color temperature command uses the color temperature range of the light instead of a fixed range for all lights ([#9](https://github.com/unfoldedcircle/integration-home-assistant/issues/9)).
 
 ### Changed
 - Development: plan work with OpenSpec and Architecture Decision Records.

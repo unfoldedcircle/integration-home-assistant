@@ -53,7 +53,12 @@ impl Handler<CallService> for HomeAssistantClient {
             EntityType::Switch => switch::handle_switch(&msg.command),
             EntityType::Climate => climate::handle_climate(&msg.command),
             EntityType::Cover => cover::handle_cover(&msg.command),
-            EntityType::Light => light::handle_light(&msg.command),
+            EntityType::Light => light::handle_light(
+                &msg.command,
+                self.light_color_temp_ranges
+                    .get(&msg.command.entity_id)
+                    .copied(),
+            ),
             EntityType::MediaPlayer => media_player::handle_media_player(&msg.command),
             EntityType::Remote => remote::handle_remote(&msg.command),
             EntityType::Select => select::handle_select(&msg.command),

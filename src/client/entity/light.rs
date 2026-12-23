@@ -38,22 +38,12 @@ pub(crate) fn map_light_attributes(
                 // simply ignore, we already got the brightness value
             }
             Some("color_temp") => {
-                if let Some(color_temp) = ha_attr.get("color_temp").and_then(|v| v.as_u64()) {
-                    let min_mireds = ha_attr
-                        .get("min_mireds")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or_default() as u16;
-                    let max_mireds = ha_attr
-                        .get("max_mireds")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or_default() as u16;
-
-                    let color_temp_pct =
-                        color_temp_mired_to_percent(color_temp, min_mireds, max_mireds)?;
-
+                if let Some(kelvin) = ha_attr.get("color_temp_kelvin").and_then(kelvin_value) {
+                    // a light without a (valid) range uses the default range of Home Assistant
+                    let range = ColorTempRange::from_ha_attributes(ha_attr).unwrap_or_default();
                     attributes.insert(
                         "color_temperature".into(),
-                        Value::Number(color_temp_pct.into()),
+                        Value::Number(range.kelvin_to_percent(kelvin).into()),
                     );
                 }
             }
@@ -110,33 +100,91 @@ pub(crate) fn light_event_to_entity_change(
     })
 }
 
-fn color_temp_mired_to_percent(
-    mut value: u64,
-    min_mireds: u16,
-    max_mireds: u16,
-) -> Result<u16, ServiceError> {
-    if max_mireds <= min_mireds {
-        return Err(ServiceError::BadRequest(format!(
-            "Invalid min_mireds or max_mireds value! min_mireds={}, max_mireds={}",
-            min_mireds, max_mireds
-        )));
+/// Color temperature range of a light in Kelvin.
+///
+/// Home Assistant reports the range of each light in the state attributes `min_color_temp_kelvin`
+/// and `max_color_temp_kelvin`. The Remote uses a percentage: 0 % is the coldest and 100 % the
+/// warmest color of the light. The percentage is linear in mireds, the reciprocal of Kelvin, in
+/// which equal steps are about equally visible.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ColorTempRange {
+    /// Warmest color temperature of the light.
+    pub min_kelvin: u32,
+    /// Coldest color temperature of the light.
+    pub max_kelvin: u32,
+}
+
+impl Default for ColorTempRange {
+    /// The range Home Assistant uses for a light which doesn't report one.
+    fn default() -> Self {
+        Self {
+            min_kelvin: 2000,
+            max_kelvin: 6535,
+        }
     }
-    if (value as u16) < min_mireds {
-        warn!(
-            "Adjusted invalid color_temp value {} to: {}",
-            value, min_mireds
-        );
-        value = min_mireds as u64;
-    }
-    if (value as u16) > max_mireds {
-        warn!(
-            "Adjusted invalid color_temp value {} to: {}",
-            value, max_mireds
-        );
-        value = max_mireds as u64;
+}
+
+impl ColorTempRange {
+    /// Read the color temperature range from the state attributes of a Home Assistant light.
+    ///
+    /// Returns `None` if the light doesn't have a range, or if it is not a valid range.
+    pub(crate) fn from_ha_attributes(ha_attr: &Map<String, Value>) -> Option<Self> {
+        let min_kelvin = ha_attr
+            .get("min_color_temp_kelvin")
+            .and_then(kelvin_value)?;
+        let max_kelvin = ha_attr
+            .get("max_color_temp_kelvin")
+            .and_then(kelvin_value)?;
+        if max_kelvin <= min_kelvin {
+            return None;
+        }
+        Some(Self {
+            min_kelvin,
+            max_kelvin,
+        })
     }
 
-    Ok(((value as u16) - min_mireds) * 100 / (max_mireds - min_mireds))
+    /// Convert a color temperature in Kelvin to the percentage of the Remote.
+    ///
+    /// A value outside the range is limited to the range.
+    pub(crate) fn kelvin_to_percent(&self, kelvin: u32) -> u8 {
+        let kelvin = kelvin.clamp(self.min_kelvin, self.max_kelvin);
+        let (cold, warm) = self.mireds();
+        ((mired(kelvin) - cold) / (warm - cold) * 100.).round() as u8
+    }
+
+    /// Convert a color temperature percentage of the Remote to Kelvin.
+    ///
+    /// Returns `ServiceError::BadRequest` if the percentage is above 100.
+    pub(crate) fn percent_to_kelvin(&self, percent: u64) -> Result<u32, ServiceError> {
+        if percent > 100 {
+            return Err(ServiceError::BadRequest(format!(
+                "Invalid color_temperature value {percent}: Valid: 0..100"
+            )));
+        }
+        let (cold, warm) = self.mireds();
+        let mired = cold + (warm - cold) * percent as f64 / 100.;
+        let kelvin = (1_000_000. / mired).round() as u32;
+        Ok(kelvin.clamp(self.min_kelvin, self.max_kelvin))
+    }
+
+    /// The range in mireds: (coldest, warmest).
+    fn mireds(&self) -> (f64, f64) {
+        (mired(self.max_kelvin), mired(self.min_kelvin))
+    }
+}
+
+fn mired(kelvin: u32) -> f64 {
+    1_000_000. / kelvin as f64
+}
+
+/// A color temperature attribute of Home Assistant in Kelvin. `None` if it is not a number of at
+/// least 1 Kelvin, e.g. `null` while the light is off.
+fn kelvin_value(value: &Value) -> Option<u32> {
+    value
+        .as_f64()
+        .filter(|kelvin| (1.0..=1_000_000.0).contains(kelvin))
+        .map(|kelvin| kelvin.round() as u32)
 }
 
 pub(crate) fn convert_light_entity(
@@ -337,48 +385,106 @@ mod tests {
     use uc_api::{EntityType, LightFeature};
 
     #[rstest]
-    #[case(0, 0)]
-    #[case(50, 0)]
-    #[case(149, 0)]
-    #[case(501, 100)]
-    #[case(1000, 100)]
-    fn color_temp_mired_to_percent_with_invalid_input_adjusts_value(
-        #[case] input: u64,
-        #[case] expected: u16,
+    #[case(6535, 0)]
+    #[case(4171, 25)]
+    #[case(3063, 50)]
+    #[case(2702, 63)]
+    #[case(2000, 100)]
+    fn color_temp_kelvin_to_percent_returns_scaled_values(
+        #[case] kelvin: u32,
+        #[case] expected: u8,
     ) {
-        let result = color_temp_mired_to_percent(input, 150, 500);
-        assert_eq!(Ok(expected), result);
+        let range = ColorTempRange::default();
+
+        assert_eq!(expected, range.kelvin_to_percent(kelvin));
     }
 
     #[rstest]
-    #[case(150, 150)]
-    #[case(200, 150)]
-    fn color_temp_mired_to_percent_with_invalid_min_max_mireds_returns_err(
-        #[case] min_mireds: u16,
-        #[case] max_mireds: u16,
+    #[case(1000, 100)]
+    #[case(1999, 100)]
+    #[case(6536, 0)]
+    #[case(9000, 0)]
+    fn color_temp_kelvin_to_percent_limits_a_value_outside_the_range(
+        #[case] kelvin: u32,
+        #[case] expected: u8,
     ) {
-        let result = color_temp_mired_to_percent(150, min_mireds, max_mireds);
+        let range = ColorTempRange::default();
+
+        assert_eq!(expected, range.kelvin_to_percent(kelvin));
+    }
+
+    #[rstest]
+    #[case(0, 4000)]
+    #[case(25, 3322)]
+    #[case(50, 2840)]
+    #[case(100, 2202)]
+    fn color_temp_percent_to_kelvin_uses_the_range_of_the_light(
+        #[case] percent: u64,
+        #[case] expected: u32,
+    ) {
+        let range = ColorTempRange {
+            min_kelvin: 2202,
+            max_kelvin: 4000,
+        };
+
+        assert_eq!(Ok(expected), range.percent_to_kelvin(percent));
+    }
+
+    #[test]
+    fn color_temp_percent_to_kelvin_with_invalid_input_returns_err() {
+        let result = ColorTempRange::default().percent_to_kelvin(101);
+
         assert!(
             matches!(result, Err(ServiceError::BadRequest(_))),
-            "Invalid min_ / max_mireds value must return BadRequest"
+            "Invalid value must return BadRequest, but got: {result:?}"
         );
     }
 
-    #[rstest]
-    #[case(0, 150)]
-    #[case(1, 154)]
-    #[case(50, 325)]
-    #[case(99, 497)]
-    #[case(100, 500)]
-    fn color_temp_mired_to_percent_returns_scaled_values(
-        #[case] expected: u16,
-        #[case] input: u64,
-    ) {
-        let min_mireds = 150;
-        let max_mireds = 500;
-        let result = color_temp_mired_to_percent(input, min_mireds, max_mireds);
+    #[test]
+    fn color_temp_percent_survives_the_conversion_to_kelvin_and_back() {
+        for range in [
+            ColorTempRange::default(),
+            ColorTempRange {
+                min_kelvin: 2202,
+                max_kelvin: 4000,
+            },
+            ColorTempRange {
+                min_kelvin: 2700,
+                max_kelvin: 6500,
+            },
+        ] {
+            for percent in 0..=100 {
+                let kelvin = range.percent_to_kelvin(percent).unwrap();
+                assert_eq!(
+                    percent as u8,
+                    range.kelvin_to_percent(kelvin),
+                    "{percent} % of {range:?} is {kelvin} K"
+                );
+            }
+        }
+    }
 
-        assert_eq!(Ok(expected), result);
+    #[rstest]
+    #[case(json!({"min_color_temp_kelvin": 2202, "max_color_temp_kelvin": 4000}), Some((2202, 4000)))]
+    #[case(json!({"min_color_temp_kelvin": 2202.0, "max_color_temp_kelvin": 4000.0}), Some((2202, 4000)))]
+    #[case(json!({"min_color_temp_kelvin": 4000, "max_color_temp_kelvin": 4000}), None)]
+    #[case(json!({"min_color_temp_kelvin": 0, "max_color_temp_kelvin": 4000}), None)]
+    #[case(json!({"min_color_temp_kelvin": null, "max_color_temp_kelvin": 4000}), None)]
+    #[case(json!({"max_color_temp_kelvin": 4000}), None)]
+    #[case(json!({"min_mireds": 250, "max_mireds": 454}), None)]
+    fn color_temp_range_is_read_from_the_light_attributes(
+        #[case] ha_attr: Value,
+        #[case] expected: Option<(u32, u32)>,
+    ) {
+        let range = ColorTempRange::from_ha_attributes(ha_attr.as_object().unwrap());
+
+        assert_eq!(
+            expected.map(|(min_kelvin, max_kelvin)| ColorTempRange {
+                min_kelvin,
+                max_kelvin
+            }),
+            range
+        );
     }
 
     #[test]
@@ -677,9 +783,9 @@ mod tests {
             "friendly_name": "Temperature Light",
             "supported_color_modes": ["color_temp"],
             "color_mode": "color_temp",
-            "color_temp": 300,
-            "min_mireds": 150,
-            "max_mireds": 500
+            "color_temp_kelvin": 3000,
+            "min_color_temp_kelvin": 2202,
+            "max_color_temp_kelvin": 4000
         }))
         .unwrap();
 
@@ -691,7 +797,42 @@ mod tests {
 
         let attributes = entity.attributes.unwrap();
         assert_eq!(Some(&json!("ON")), attributes.get("state"));
-        assert_eq!(Some(&json!(42)), attributes.get("color_temperature"));
+        assert_eq!(Some(&json!(41)), attributes.get("color_temperature"));
+    }
+
+    #[test]
+    fn convert_light_entity_without_a_color_temp_range_uses_the_default_range() {
+        let mut ha_attr = serde_json::from_value(json!({
+            "supported_color_modes": ["color_temp"],
+            "color_mode": "color_temp",
+            "color_temp_kelvin": 2702
+        }))
+        .unwrap();
+
+        let entity =
+            convert_light_entity("light.temp_light".into(), "on".into(), &mut ha_attr).unwrap();
+
+        let attributes = entity.attributes.unwrap();
+        assert_eq!(Some(&json!(63)), attributes.get("color_temperature"));
+    }
+
+    #[test]
+    fn convert_light_entity_which_is_off_has_no_color_temperature() {
+        let mut ha_attr = serde_json::from_value(json!({
+            "supported_color_modes": ["color_temp"],
+            "color_mode": null,
+            "color_temp_kelvin": null,
+            "min_color_temp_kelvin": 2000,
+            "max_color_temp_kelvin": 6535
+        }))
+        .unwrap();
+
+        let entity =
+            convert_light_entity("light.temp_light".into(), "off".into(), &mut ha_attr).unwrap();
+
+        let attributes = entity.attributes.unwrap();
+        assert_eq!(Some(&json!("OFF")), attributes.get("state"));
+        assert_eq!(None, attributes.get("color_temperature"));
     }
 
     #[test]
