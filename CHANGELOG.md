@@ -26,6 +26,15 @@ _Changes in the next release_
 - Voice assistant: a failed intent recognition or text-to-speech in Home Assistant is reported with the error codes `INTENT_FAILED` and `TTS_FAILED` instead of `UNEXPECTED_ERROR`.
 
 ### Changed
+- The driver moves to the [Rust integration SDK](https://github.com/unfoldedcircle/integration-rust-sdk). Its test
+  versions are the pre-releases `0.30.0-alpha.N`, with archives and a container image as before. The first one has no
+  Home Assistant entities yet.
+- The container image also runs on 64-bit Arm computers, such as a Raspberry Pi 4 or a Mac with an Apple processor. It
+  no longer has a shell.
+- The read-only configuration file `configuration.yaml` is no longer read, neither from the working directory nor with
+  the option `-c`. The option is still accepted.
+- The environment variable `UC_INTEGRATION_INTERFACE` takes an IP address only. With a host name such as `localhost`
+  the driver ends with an error: use `127.0.0.1`.
 - The test tools `ha-test` and `voice-command` are no longer built for macOS: the GitHub macOS runners are unreliable. They can still be built from source.
 - Development: plan work with OpenSpec and Architecture Decision Records.
 - Update the `uc_api` crate to 0.27.1. The driver reports this version as its API version.

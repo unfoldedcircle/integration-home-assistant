@@ -79,7 +79,7 @@ The logic of today is taken over unchanged into `crates/intg-hass`: the git part
   `0.20.0-130-g969f316`, as today.
 - The names of the archives and `version.txt` come from `git describe` in the workflow, as today.
 - The build runs in a container, where git refuses a repository of another user: the version would be
-  `<manifest>-non-git` without an error. The build declares the directory as safe, and the job compares
+  `<manifest>-non-git` without an error. The build runs as the user of the directory, and compares
   the version of the executable with `git describe`.
 
 New: the build of a tag fails when the tag differs from the manifest (D-PK-7). The manifest starts at
@@ -114,9 +114,11 @@ One workflow, `build.yml`, replaced on the branch. Pushes and pull requests of `
 - `target-cpu=cortex-a55` is given by the job of the Remote as `RUSTFLAGS`, not by `.cargo/config.toml`:
   the two arm64 builds have the same target. The leftovers there go (the linker of the Buildroot
   toolchain, the 32-bit Arm target, D-PK-17); the setting for Windows stays for the tools.
-- Each `driver` job checks with `objdump` that no newer glibc than 2.34 is needed, and starts the driver
-  in the base image as user 10000: the log has the identifier and the version, and SIGTERM ends it with
-  exit code 0.
+- `tools/build-release.sh` builds the executable, checks with `objdump` that no newer glibc than 2.34 is
+  needed, and compares its version with `git describe`. `tools/smoke-test.sh` starts it in the image, also
+  the one for the Remote: the log has the identifier and the version, it accepts a connection, `/config`
+  belongs to user 10000, there is no shell, and SIGTERM ends it with exit code 0. Both scripts run on a
+  computer as in CI.
 - `tools/package.sh` packs the archive with the name and the files of today, `configuration.yaml`
   included although the driver does not read it, and reads it back.
 - `docker/Dockerfile` after the draft of spike S2, on `gcr.io/distroless/cc-debian12` by digest. Nothing
@@ -129,7 +131,7 @@ One workflow, `build.yml`, replaced on the branch. Pushes and pull requests of `
 ### D6 Publishing
 
 `pre-release` runs only when the version has a pre-release part, the tag is on `sdk-migration`, and the
-archives match the hash file. It creates the GitHub release with `--verify-tag --prerelease
+files are the two archives and their hash file. It creates the GitHub release with `--verify-tag --prerelease
 --latest=false`, and pushes the image with the version as the only tag. A tag `v0.30.0` fails until M11
 adds the path of a release.
 
@@ -167,8 +169,10 @@ decided against, so the driver has its own.
 
 ## Risks / Trade-offs
 
-- [A pre-release tag is pushed before this change is merged] → It would publish the driver of today as a
-  release and as the image `latest`. No tag `v0.30.*` until the implementation is merged.
+- [A pre-release tag is pushed on a commit without this workflow] → GitHub runs the workflow of the
+  tagged commit, which would publish the driver of today as a release and as the image `latest`. No tag
+  `v0.30.*` until the implementation is merged, and after it only on `sdk-migration`, with
+  `tools/git-tag.py`. On `main` such a tag starts nothing since #182.
 - [A pre-release overwrites `latest`] → The job has no code that names `latest`; it fails for a version
   without a pre-release part; the first tag is checked by the maintainers.
 - [The executable for the Remote does not start on it] → The need for glibc 2.34 is checked in CI; the

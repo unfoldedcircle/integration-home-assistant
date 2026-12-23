@@ -28,7 +28,7 @@ def run_command(command, check=True):
 
 def get_latest_tag():
     """Get the latest git tag."""
-    return run_command("git describe --tags --abbrev=0", check=False)
+    return run_command("git describe --tags --match 'v[0-9]*' --abbrev=0", check=False)
 
 
 def get_commits_since(tag):
@@ -41,13 +41,13 @@ def get_commits_since(tag):
 
 
 def is_valid_semver(tag):
-    """Check if the version is a valid semver format (X.Y.Z)."""
-    return re.match(r"^\d+\.\d+\.\d+$", tag) is not None
+    """Check if the version is X.Y.Z, or a pre-release with -alpha.N, -beta.N or -rc.N."""
+    return re.match(r"^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$", tag) is not None
 
 
 def check_version_match(version):
-    """Check if the version matches the version in Cargo.toml."""
-    cargo_toml_path = os.path.join(os.path.dirname(__file__), "..", "Cargo.toml")
+    """Check if the version matches the version in the Cargo.toml of the driver."""
+    cargo_toml_path = os.path.join(os.path.dirname(__file__), "..", "crates", "intg-hass", "Cargo.toml")
     if not os.path.exists(cargo_toml_path):
         print(f"Error: {cargo_toml_path} not found.")
         sys.exit(1)
@@ -82,14 +82,14 @@ import argparse
 
 def main():
     parser = argparse.ArgumentParser(description="Git tag script to simplify creating git tags.")
-    parser.add_argument("version", help="The new version in semver format (e.g., 0.21.0)")
+    parser.add_argument("version", help="The new version in semver format (e.g., 0.30.0-alpha.1)")
     parser.add_argument("--dry-run", action="store_true", help="Do not create or push the tag")
     args = parser.parse_args()
 
     version = args.version
     dry_run = args.dry_run
     if not is_valid_semver(version):
-        print(f"Error: Version '{version}' is not in valid semver format (X.Y.Z)")
+        print(f"Error: Version '{version}' is not X.Y.Z or X.Y.Z-alpha.N, -beta.N, -rc.N")
         sys.exit(1)
 
     check_version_match(version)

@@ -1,528 +1,295 @@
+# Checks and builds every change of the move to the Rust integration SDK on the branch sdk-migration.
+# A tag v0.30.0-alpha.N, -beta.N or -rc.N on it also creates a pre-release with the driver archives
+# and the container image of that version (ADR 0004). It never publishes a release, and never touches
+# the newest release or the newest image: those come from main until the cutover.
+#
+# The scripts in tools/ do the work, so each step can be run on a computer as well.
 name: Rust
 
 on:
   workflow_dispatch:
   push:
-    # only build on pushes to main and to the branch of the move to the Rust integration SDK
     branches:
-      - main
       - sdk-migration
     tags:
-      - v[0-9]+.[0-9]+.[0-9]+*
+      - v0.30.*
+    # Not evaluated for tags.
     paths:
       - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - 'src/**'
-      - 'build.rs'
+      - 'Cargo.lock'
+      - 'crates/**'
+      - 'docker/**'
+      - 'tools/**'
+      - '.cargo/**'
       - '.github/**/*.yml'
+      - 'about.*'
+      - 'deny.toml'
+      - 'driver.json'
+      - 'rust-toolchain.toml'
   pull_request:
-    branches: [ main, sdk-migration ]
+    branches: [ sdk-migration ]
     types: [ opened, synchronize, reopened ]
 
 # prevent concurrent runs of this workflow for open pull requests
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 env:
-  DEBUG_OUTPUT: "true"
-  CONTAINER_IMAGE_NAME: unfoldedcircle/integration-hass
-  APP_NAME: uc-intg-hass
-  BIN_OUTPUT_PATH: binaries
-  HASH_FILENAME: uc-intg-hass.hash
-  BUILD_CHANGELOG: build-changelog.md
-  LINUX_ARTIFACT_SUFFIX: Linux-x64
   CARGO_TERM_COLOR: always
-  # Enable GitHub cache (not recommended for self-hosted runner!): true | false
-  # TODO enable cache based on runner
-  USE_GH_CACHE: "true"
-  # Enable Rust incremental build. Recommended for self-hosted runner since we keep target artifacts, not recommended for GitHub runner
-  # TODO enable incremental build based on runner
-  INCREMENTAL_BUILD: "false"
 
 jobs:
-  fmt:
-    name: Rustfmt
+  tag:
+    name: Tag
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: stable
-          components: rustfmt
-      - name: Run rustfmt
-        run: cargo fmt --all -- --check
+          fetch-depth: 0
+          persist-credentials: false
 
-  test:
-    # run tests & clippy in same job for improved caching & faster builds
+      - name: The tag is the version of the manifest and a pre-release
+        run: tools/check-tag.sh "$GITHUB_REF_NAME"
+
+      - name: The tag is on sdk-migration
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/sdk-migration \
+            || { echo "::error::$GITHUB_REF_NAME is not on sdk-migration"; exit 1; }
+
+  check:
     name: Test and clippy
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - id: setup
         uses: ./.github/actions/rust-setup
         with:
           build: debug
-          toolchain_components: clippy
-          use_gh_cache: ${{ env.USE_GH_CACHE }}
-          incremental: ${{ env.INCREMENTAL_BUILD }}
+          toolchain_components: clippy, rustfmt
 
-      - run: cargo test --features mdns-sd
+      - name: Run rustfmt
+        run: cargo fmt --all -- --check
+
+      - name: Headers
+        run: tools/check-headers.sh
 
       - name: Run clippy
-        run: cargo clippy --features mdns-sd -- -D warnings
+        run: >-
+          cargo clippy --locked --workspace --all-targets
+          --features uc-intg-hass/mdns-sd,uc-intg-hass/audio -- -D warnings
 
-  build:
-    name: Linux-x64 build
-    needs: test
-    # Attention: target is a Debian bookworm Docker image. Ubuntu 24.04 glibc version isn't compatible!
-    runs-on: ubuntu-22.04
+      - run: cargo test --locked --workspace --features uc-intg-hass/mdns-sd
+
+      - name: Documentation
+        run: cargo doc --locked --no-deps -p intg-hass
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  dependencies:
+    name: Dependencies and licenses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # History of 200 should be more than enough to calculate commit count since last release tag.
-          fetch-depth: 200
-      - name: Fetch all tags to determine version
-        run: |
-          git fetch origin +refs/tags/*:refs/tags/*
-          APP_VERSION=$(git describe --match "v[0-9]*" --tags HEAD --always)
-          echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
-          echo "ARTIFACT_NAME=${{ env.APP_NAME }}-$APP_VERSION-${{ env.LINUX_ARTIFACT_SUFFIX }}" >> $GITHUB_ENV
+          persist-credentials: false
 
-      - id: setup
-        uses: ./.github/actions/rust-setup
+      - name: Install cargo-deny and cargo-about
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
-          build: release
-          use_gh_cache: ${{ env.USE_GH_CACHE }}
-          incremental: ${{ env.INCREMENTAL_BUILD }} && !contains(github.ref, 'tags/v')
+          tool: cargo-deny@0.22.3,cargo-about@0.9.2
+
+      - name: Licenses, sources and banned crates
+        run: cargo deny --locked check licenses sources bans
+
+      - name: The list of third-party licenses is up to date
+        run: |
+          cargo about generate --locked --fail -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
+          git diff --exit-code -- THIRD-PARTY-LICENSES.md
+
+  advisories:
+    name: Security advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # A new advisory shows on a pull request without failing an unrelated change.
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: Advisories
+        run: cargo deny --locked check advisories
+
+  driver:
+    name: ${{ matrix.name }} build
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - name: Remote Two
+            target: UCR2
+            runner: ubuntu-24.04-arm
+            cpu: cortex-a55
+          - name: Linux-x64
+            target: Linux-x64
+            runner: ubuntu-24.04
+            cpu: ""
+          # Only for the container image: without the tuning for the Remote it runs on any 64-bit Arm
+          # computer.
+          - name: Linux-arm64
+            target: Linux-arm64
+            runner: ubuntu-24.04-arm
+            cpu: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # History and tags, for the version of the build.
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Release build
-        shell: bash
-        run: cargo build --features mdns-sd --release
-
-      # This takes over 5 min! Do it manually...
-      #      - name: Create license report for releases
-      #        if: "contains(github.ref, 'tags/v')"
-      #        shell: bash
-      #        run: |
-      #          mkdir -p ${GITHUB_WORKSPACE}/${{env.BIN_OUTPUT_PATH }}
-      #          cargo install cargo-about
-      #          cargo about generate about.hbs > ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}/integration-hass_licenses.html
-      #          cargo about generate about-markdown.hbs > ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}/integration-hass_licenses.md
+        id: build
+        env:
+          CPU: ${{ matrix.cpu }}
+        run: |
+          exe=$(tools/build-release.sh "$CPU")
+          echo "exe=$exe" >> "$GITHUB_OUTPUT"
 
       # Archive is required to preserve file permissions and re-used for release uploads
-      - name: Create upload artifact
-        shell: bash
+      - name: Package
+        id: package
+        env:
+          EXE: ${{ steps.build.outputs.exe }}
+          TARGET: ${{ matrix.target }}
         run: |
-          ls -la target/release
-          mkdir -p ${GITHUB_WORKSPACE}/${{env.BIN_OUTPUT_PATH }}
-          cp target/release/${{ env.APP_NAME }} ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}
-          cp configuration.yaml ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}
-          echo "VERSION=${{ env.APP_VERSION }}" > ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}/version.txt
-          echo "TIMESTAMP=$(date +"%Y%m%d_%H%M%S")" >> ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}/version.txt
-          tar czvf ${{ env.ARTIFACT_NAME }}.tar.gz -C ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }} .
+          archive=$(tools/package.sh "$EXE" "$TARGET" dist)
+          tar -tzvf "$archive"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$archive" .tar.gz)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: upload_artifact
         with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_NAME }}.tar.gz
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ steps.package.outputs.archive }}
           if-no-files-found: error
           retention-days: 3
 
-  cross_compile:
-    name: ${{ matrix.config.name }} build
-    runs-on: ubuntu-24.04
-    needs: test
+  image:
+    name: Docker image ${{ matrix.arch }}
+    needs: driver
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     strategy:
       matrix:
-        config:
-          - {
-            name: "Remote Two", artifact: "UCR2",
-            # cross compilation target architecture
-            architecture: "aarch64",
-            abi: "gnu",
-            target_triple: "aarch64-none-linux-gnu",
-            # Rust target
-            target: "aarch64-unknown-linux-gnu",
-            target_id: "aarch64_unknown_linux_gnu",
-            buildroot-sdk-base-url: "https://github.com/unfoldedcircle/ucr2-toolchain/releases/download/v1.0.1",
-            buildroot-sdk-file-name: "ucr2-aarch64-toolchain-1.0.1-noqt.tar.gz",
-            buildroot-sdk-name: "aarch64-buildroot-linux-gnu_sdk-buildroot",
-            # linker must match ./cargo/config.toml target, otherwise the host linker is used! There's probably an easier way :-)
-            linker: "ucr2-aarch64-none-linux-gnu-gcc"
-          }
-
+        include:
+          - arch: amd64
+            target: Linux-x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            target: Linux-arm64
+            runner: ubuntu-24.04-arm
+          # The executable for the Remote: not published as an image, only started.
+          - arch: arm64
+            target: UCR2
+            runner: ubuntu-24.04-arm
     steps:
-      - name: Checkout ${{ env.PROJECT_NAME}}
+      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # History of 200 should be more than enough to calculate commit count since last release tag.
-          fetch-depth: 200
+          persist-credentials: false
 
-      - name: Fetch all tags to determine version
-        run: |
-          git fetch origin +refs/tags/*:refs/tags/*
-          APP_VERSION=$(git describe --match "v[0-9]*" --tags HEAD --always)
-          echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
-          echo "ARTIFACT_NAME=${{ env.APP_NAME }}-$APP_VERSION-${{ matrix.config.artifact }}" >> $GITHUB_ENV
-
-      - id: setup
-        uses: ./.github/actions/rust-setup
+      - name: Download the archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          target: ${{ matrix.config.target }}
-          build: release
-          use_gh_cache: ${{ env.USE_GH_CACHE }}
-          incremental: ${{ env.INCREMENTAL_BUILD }} && !contains(github.ref, 'tags/v')
+          pattern: "uc-intg-hass-*-${{ matrix.target }}"
+          path: dist
+          merge-multiple: true
 
-      - name: "Cross compile: install target ${{ matrix.config.target }}"
+      - name: Build and start the image
+        env:
+          ARCH: ${{ matrix.arch }}
+          TARGET: ${{ matrix.target }}
         run: |
-          rustup target add ${{ matrix.config.target }}
+          mkdir -p "docker/app/$ARCH"
+          tar -xzf dist/uc-intg-hass-*-"$TARGET".tar.gz -C "docker/app/$ARCH"
+          docker build -t integration-hass docker
+          version=$(sed -n 's/^VERSION=v\{0,1\}//p' "docker/app/$ARCH/version.txt")
+          tools/smoke-test.sh integration-hass "$version"
 
-      - name: "Cross compile: install ${{ matrix.config.name }} Buildroot SDK"
-        run: |
-          wget -qO- ${{ matrix.config.buildroot-sdk-base-url }}/${{ matrix.config.buildroot-sdk-file-name }} | tar -xz
-          
-          ./${{ matrix.config.buildroot-sdk-name }}/relocate-sdk.sh
-          # remove erroneous symlink causing issues with cargo build.
-          # If /usr changes to a real directory, then rm fails and we get feedback that the SDK changed
-          ls -la ./${{ matrix.config.buildroot-sdk-name }}
-          rm ./${{ matrix.config.buildroot-sdk-name }}/usr
-
-      - name: "Cross compile: configure Rust target for ${{ matrix.config.name }} Buildroot SDK"
-        # there should be an easier way without a wrapper file, and there most likely is, but it's good enough for now...
-        run: |
-          mkdir -p ~/.cargo/bin/
-          cat >~/.cargo/bin/${{ matrix.config.linker }} <<EOL
-          #!/bin/bash
-          \$GITHUB_WORKSPACE/${{ matrix.config.buildroot-sdk-name }}/bin/${{ matrix.config.target_triple }}-gcc --sysroot=\$GITHUB_WORKSPACE/${{ matrix.config.buildroot-sdk-name }}/${{ matrix.config.architecture }}-buildroot-linux-${{ matrix.config.abi }}/sysroot "\$@"
-          EOL
-          chmod +x ~/.cargo/bin/${{ matrix.config.linker }}
-          cat ~/.cargo/bin/${{ matrix.config.linker }}
-          ${{ matrix.config.linker }} --version
-
-      - name: "Cross compile: build"
-        run: |
-          export UCR2_SDK=$GITHUB_WORKSPACE/${{ matrix.config.buildroot-sdk-name }}
-          export CC_${{ matrix.config.target_id }}=$UCR2_SDK/bin/${{ matrix.config.target_triple }}-gcc
-          export CXX_${{ matrix.config.target_id }}=$UCR2_SDK/bin/${{ matrix.config.target_triple }}-g++
-          export AR_${{ matrix.config.target_id }}=$UCR2_SDK/bin/${{ matrix.config.target_triple }}-ar
-          export PKG_CONFIG_PATH=$UCR2_SDK/${{ matrix.config.architecture }}-buildroot-linux-${{ matrix.config.abi }}/sysroot/usr/lib/pkgconfig
-          export PKG_CONFIG_SYSROOT_DIR=$UCR2_SDK/${{ matrix.config.architecture }}-buildroot-linux-${{ matrix.config.abi }}/sysroot
-          export BINDGEN_EXTRA_CLANG_ARGS=--sysroot="$PKG_CONFIG_SYSROOT_DIR"
-          $CC_${{ matrix.config.target_id }} --version
-          $CXX_${{ matrix.config.target_id }} --version
-          $AR_${{ matrix.config.target_id }} --version
-          export RUST_BACKTRACE=1
-          cargo build --release --target=${{ matrix.config.target }}
-
-      # Archive is required to preserve file permissions and re-used for release uploads
-      - name: Create upload artifact
-        shell: bash
-        run: |
-          ls -la target/${{ matrix.config.target }}/release
-          mkdir -p ${GITHUB_WORKSPACE}/${{env.BIN_OUTPUT_PATH }}
-          cp target/${{ matrix.config.target }}/release/${{ env.APP_NAME }} ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}
-          cp configuration.yaml ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}
-          echo "VERSION=${{ env.APP_VERSION }}" > ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}/version.txt
-          echo "TIMESTAMP=$(date +"%Y%m%d_%H%M%S")" >> ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}/version.txt
-          echo "TOOLCHAIN=${{ matrix.config.target }}" >> ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }}/version.txt
-          tar czvf ${{ env.ARTIFACT_NAME }}.tar.gz -C ${GITHUB_WORKSPACE}/${{ env.BIN_OUTPUT_PATH }} .
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: upload_artifact
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_NAME }}.tar.gz
-          if-no-files-found: error
-          retention-days: 3
-
-  tools:
-    name: ${{ matrix.config.name }} build
-    runs-on: ${{ matrix.config.os }}
-    needs: test
-    strategy:
-      matrix:
-        config:
-          - {
-            name: "ha-test Linux-x64",
-            target: "Linux-x64",
-            os: "ubuntu-22.04",
-            artifact: "ha-test",
-            artifact2: "voice-command",
-            archive: "ha-test_Linux-x64.tar.gz"
-          }
-          - {
-            name: "ha-test Windows-x64",
-            target: "Windows-x64",
-            os: "windows-latest",
-            artifact: "ha-test.exe",
-            artifact2: "voice-command.exe",
-            archive: "ha-test_Windows-x64.zip"
-          }
-          # Disabled: the hosted macOS runners are unreliable, and the release job waits for this build.
-          # - {
-          #   name: "ha-test macOS-x64",
-          #   target: "macOS-x64",
-          #   os: "macos-latest",
-          #   artifact: "ha-test",
-          #   artifact2: "voice-command",
-          #   archive: "ha-test_macOS-x64.tar.gz"
-          # }
-
-    steps:
-      - name: Checkout ${{ env.PROJECT_NAME}}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - id: setup
-        uses: ./.github/actions/rust-setup
-        with:
-          build: release
-          use_gh_cache: ${{ env.USE_GH_CACHE }}
-          incremental: ${{ env.INCREMENTAL_BUILD }} && !contains(github.ref, 'tags/v')
-
-      - name: Release build
-        run: cargo build --release --features audio --bin ha-test --bin voice-command
-
-      # Archive is required to preserve file permissions
-      - name: Prepare upload artifact
-        shell: bash
-        run: |
-          ls -la target/release
-          mkdir -p ${{env.BIN_OUTPUT_PATH }}
-          cp target/release/${{ matrix.config.artifact }} ${{ env.BIN_OUTPUT_PATH }}
-          cp target/release/${{ matrix.config.artifact2 }} ${{ env.BIN_OUTPUT_PATH }}
-          cp resources/home-assistant.json ${{ env.BIN_OUTPUT_PATH }}
-          ls -la ${{ env.BIN_OUTPUT_PATH }}
-
-      - name: Create zip upload artifact for Windows
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          cd ${{ env.BIN_OUTPUT_PATH }}
-          7z a -tzip ../target/release/${{ matrix.config.archive }} *
-
-      - name: Create tar.gz upload artifact
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          tar czvf target/release/${{ matrix.config.archive }} -C ${{ env.BIN_OUTPUT_PATH }} .
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: upload_artifact
-        with:
-          name: ha-test-${{ matrix.config.target }}
-          path: target/release/${{ matrix.config.archive }}
-          if-no-files-found: error
-          retention-days: 3
-
-  changelog:
-    name: Create changelog
-    needs: test
+  pre-release:
+    name: GitHub pre-release and Docker image
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [ tag, check, dependencies, advisories, driver, image ]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      IMAGE: unfoldedcircle/integration-hass
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "lts/*"
-
-      - name: "Create Changelog"
-        run: |
-          npm install -g conventional-changelog-cli
-          conventional-changelog -p conventionalcommits -u -o ${{ env.BUILD_CHANGELOG }}
-          cat ${{ env.BUILD_CHANGELOG }}
-
-      - name: Upload changelog
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: changelog
-          path: ${{ env.BUILD_CHANGELOG }}
-          if-no-files-found: error
-          retention-days: 3
-
-  release:
-    name: GitHub release
-    if: github.ref == 'refs/heads/main' || contains(github.ref, 'tags/v')
-    needs: [ build, cross_compile, tools, changelog ]
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Download build artifacts
+      - name: Download the archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-
-      - name: Log
-        if: env.DEBUG_OUTPUT == 'true'
-        shell: bash
-        run: |
-          echo "--- Structure of downloaded artifacts ---"
-          ls -R
-          echo "--- Environment ---"
-          printenv
-
-      # Use a common timestamp for all matrix build artifacts
-      - name: Set build timestamp
-        run: |
-          echo "TIMESTAMP=$(date +"%Y%m%d_%H%M%S")" >> $GITHUB_ENV
-
-      - name: Extract archives from downloaded artifacts
-        run: |
-          # Files are wrapped in tar from actions/upload-artifact, then extracted into a directory by actions/download-artifact
-          ls -lah
-          for D in * 
-            do if [ -d "${D}" ]; then
-              echo "Archive directory: $D"
-              ls -lah $D/*
-              mv $D/* ./
-            fi
-          done;
-          ls -lah
-
-      # Add timestamp to development builds
-      - name: Create GitHub development build archives
-        if: "!contains(github.ref, 'tags/v')"
-        run: |
-          echo "append timestamp for development builds"
-          for filename in *.tar.gz; do mv $filename "$(basename $filename .tar.gz)-${{ env.TIMESTAMP }}.tar.gz"; done;
-          for filename in *.zip; do mv $filename "$(basename $filename .zip)-${{ env.TIMESTAMP }}.zip"; done;
-          echo "create hashes"
-          for filename in *.{tar.gz,zip}; do echo "sha256  `sha256sum $filename`" >> ${{ env.HASH_FILENAME }}; done;
-          ls -lah
-
-      # Checkout is required for the next `gh release delete` step
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: main
+          pattern: "uc-intg-hass-${{ github.ref_name }}-*"
+          path: dist
+          merge-multiple: true
 
-      # We have to delete the "latest" release, otherwise `softprops/action-gh-release` will only append the new artifact.
-      # This simulates the old marvinpinto/action-automatic-releases action.
-      - name: Remove previous pre-release
-        run: |
-          cd main
-          gh release delete latest --cleanup-tag -y || true
+      # Before the image is pushed: running the workflow again must not replace a published image
+      # with another build than the one of the archives.
+      - name: The pre-release does not exist yet
         env:
           GH_TOKEN: ${{ github.token }}
-
-      # Use conventional commit changelog, and append the GitHub generated changelog
-      - name: Create Pre-Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        if: "!contains(github.ref, 'tags/v')"
-        with:
-          prerelease: true
-          tag_name: latest
-          body_path: ${{ env.BUILD_CHANGELOG }}
-          generate_release_notes: true
-          name: "Development Build"
-          files: |
-            *.tar.gz
-            *.zip
-            ${{ env.HASH_FILENAME }}
-
-      - name: Create GitHub release archives
-        if: "contains(github.ref, 'tags/v')"
+          GH_REPO: ${{ github.repository }}
         run: |
-          echo "create hashes"
-          for filename in *.{tar.gz,zip}; do echo "sha256  `sha256sum $filename`" >> ${{ env.HASH_FILENAME }}; done;
-          ls -lah
+          releases=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')
+          if printf '%s\n' "$releases" | grep -Fqx "$GITHUB_REF_NAME"; then
+            echo "::error::$GITHUB_REF_NAME is published already"
+            exit 1
+          fi
 
-      - name: Create Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
-        if: "contains(github.ref, 'tags/v')"
-        with:
-          prerelease: false
-          generate_release_notes: true
-          files: |
-            *.tar.gz
-            *.zip
-            ${{ env.HASH_FILENAME }}
-
-  container:
-    name: Create Docker image
-    if: "contains(github.ref, 'tags/v')" # only publish releases!
-    runs-on: ubuntu-24.04
-    needs: release
-
-    steps:
-      - name: Download Linux-x64 build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: "uc-intg-hass-*-${{ env.LINUX_ARTIFACT_SUFFIX }}*"
-
-      - name: Log
-        if: env.DEBUG_OUTPUT == 'true'
-        shell: bash
+      - name: Unpack the archives for the image
         run: |
-          echo "--- Structure of downloaded artifacts ---"
-          ls -R
-          echo "--- Environment ---"
-          printenv
+          mkdir -p docker/app/amd64 docker/app/arm64
+          tar -xzf "dist/uc-intg-hass-$GITHUB_REF_NAME-Linux-x64.tar.gz" -C docker/app/amd64
+          tar -xzf "dist/uc-intg-hass-$GITHUB_REF_NAME-Linux-arm64.tar.gz" -C docker/app/arm64
+          # Only for the image, not a file of the release.
+          rm "dist/uc-intg-hass-$GITHUB_REF_NAME-Linux-arm64.tar.gz"
 
-      - name: Check out repo for Docker build
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # needs to be a subdirectory, otherwise the workspace gets erased
-          path: src
-
-      - name: Extract release for Docker build
-        shell: bash
+      - name: Create hashes
+        working-directory: dist
         run: |
-          mkdir -p ./src/docker/app
-          ls -lah
-          for filename in *${{ env.LINUX_ARTIFACT_SUFFIX }}*.tar.gz; do
-            echo "Extracting release file for Docker build: $filename"
-            tar xvzf $filename -C src/docker/app
-            # there should only be one Linux release :-)
-            break
-          done;
-
-      - name: Set image labels
-        shell: bash
-        run: |
-          echo "Sourcing version information from packaged version file:"
-          cat src/docker/app/version.txt
-          source src/docker/app/version.txt
-          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
-          echo "BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> $GITHUB_ENV
-          echo "GITHUB_SHA=$GITHUB_SHA" >> $GITHUB_ENV
-
-      - name: Set development image tag
-        if: "!contains(github.ref, 'tags/v')"
-        run: |
-          echo "IMAGE_TAGS=${CONTAINER_IMAGE_NAME}:latest" >> $GITHUB_ENV          
-
-      - name: Set release image tag
-        if: "contains(github.ref, 'tags/v')"
-        shell: bash
-        run: |
-          TAG="${GITHUB_REF#*tags/v}"
-          echo "IMAGE_TAGS=${CONTAINER_IMAGE_NAME}:latest,${CONTAINER_IMAGE_NAME}:$TAG" >> $GITHUB_ENV          
-
-      - name: Log
-        if: env.DEBUG_OUTPUT == 'true'
-        shell: bash
-        run: |
-          ls -lah
-          ls -lah ./src/docker/app
-          echo "--- Environment ---"
-          printenv
-          echo "-------------------"
-          echo "BUILD_DATE: ${{ env.BUILD_DATE }}"
-          echo "VERSION   : ${{ env.APP_VERSION }}"
-          echo "REVISION  : ${{ env.GITHUB_SHA }}"
-          echo "IMAGE_TAGS: ${{ env.IMAGE_TAGS }}"
+          for filename in *.tar.gz; do echo "sha256  $(sha256sum "$filename")" >> uc-intg-hass.hash; done
+          cat uc-intg-hass.hash
+          [ "$(ls)" = "$(printf '%s\n' "uc-intg-hass-$GITHUB_REF_NAME-Linux-x64.tar.gz" "uc-intg-hass-$GITHUB_REF_NAME-UCR2.tar.gz" uc-intg-hass.hash)" ] \
+            || { echo "::error::Unexpected files for the release"; ls -l; exit 1; }
 
       - name: Log in to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -530,14 +297,28 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Build and push Docker image
-        if: "contains(github.ref, 'tags/v')" # only publish releases!
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: src/docker
-          push: true
-          build-args: |
-            BUILD_DATE=${{ env.BUILD_DATE }}
-            VERSION=${{ env.APP_VERSION }}
-            REVISION=${{ env.GITHUB_SHA }}
-          tags: ${{ env.IMAGE_TAGS }}
+      # The version is the only tag.
+      - name: Build and push the Docker image
+        run: |
+          docker buildx create --use
+          docker buildx build docker --platform linux/amd64,linux/arm64 --push \
+            --build-arg BUILD_DATE="$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+            --build-arg VERSION="$GITHUB_REF_NAME" \
+            --build-arg REVISION="$GITHUB_SHA" \
+            --tag "$IMAGE:${GITHUB_REF_NAME#v}"
+
+      # The tag must exist, and the release is never the newest one of the repository.
+      - name: Create the GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag \
+            --prerelease \
+            --latest=false \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Test version of the driver on the Rust integration SDK. It does not have all functions of the released driver yet, see the [migration plan](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/sdk-migration/PLAN.md)." \
+            ${previous:+--notes-start-tag "$previous"} \
+            --generate-notes

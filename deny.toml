@@ -1,0 +1,51 @@
+# Dependency checks of the driver on the SDK (cargo deny). CI runs
+# `cargo deny --locked check licenses sources bans` on every change, and the advisories in a job of
+# their own. See CONTRIBUTING.md for what to do when a check refuses a dependency.
+
+[graph]
+# What is released: the driver for the Remote, for Linux and in the container image.
+targets = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+# Only the features that are enabled: an optional dependency nothing activates is not counted.
+all-features = false
+# The driver of today. It is not released from this branch and goes at the cutover; its dependencies
+# are checked on `main`.
+exclude = ["uc-intg-hass"]
+
+[licenses]
+# Licences that allow shipping the driver on the Remote. Each entry is here because a dependency
+# needs it; add one only on purpose, never a copyleft licence such as the GPL. The list in
+# about.toml is the same.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+]
+confidence-threshold = 0.93
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+# One crypto provider and one TLS stack.
+deny = [
+    { name = "ring", reason = "aws-lc-rs is the only crypto provider" },
+    { name = "openssl", reason = "rustls is the only TLS stack" },
+    { name = "openssl-sys", reason = "rustls is the only TLS stack" },
+    { name = "native-tls", reason = "rustls is the only TLS stack" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The SDK, pinned to a revision, and its model crate.
+allow-git = [
+    "https://github.com/unfoldedcircle/integration-rust-sdk",
+    "https://github.com/unfoldedcircle/api-model-rs",
+]

@@ -1,6 +1,6 @@
 # Container Image for Home-Assistant Integration
 
-The provided [Dockerfile](Dockerfile) creates a Linux amd64 container for the Home Assistant integration.
+The provided [Dockerfile](Dockerfile) creates a Linux container for the Home Assistant integration, for amd64 and arm64.
 
 The information on this page are for building a container image yourself on a Linux host.  
 To get the latest image from us, you can simply pull it from Dockerhub:
@@ -9,25 +9,16 @@ To get the latest image from us, you can simply pull it from Dockerhub:
 docker pull docker.io/unfoldedcircle/integration-hass
 ```
 
+⚠️ On the branch `sdk-migration` the script builds the new driver on the Rust integration SDK, which has no Home
+Assistant functions yet ([migration plan](../docs/sdk-migration/PLAN.md)). [Run](#run) describes the released image.
+
 ## Build
 
-Just run the provided `build.sh` script. This builds the project and creates the container image.
+Just run the provided `build.sh` script. It needs Docker, and no Rust toolchain: the driver is built in the Debian 12
+image of the Rust toolchain, for the architecture of your computer. Then the container image is created.
 
-Minimal manual build:
-```bash
-cargo build --release
-mkdir -p app
-cp ../target/release/uc-intg-hass /app
-docker build -t integration-hass .
-```
-
-See [build script](build.sh) for more information, e.g. optional configuration file and build labels.
-
-An image built this way doesn't advertise the integration on the network: the build script builds without an mDNS
-feature. The published image is built with the `mdns-sd` feature. See [How to Build and Run](../README.md#build).
-
-The binary is linked against the C library of the build system. Build it on a system with the same or an older glibc
-version than the Debian release of the image.
+The image holds the content of the driver archive in `/app`. Its base has the C library of Debian 12 and the certificate
+authorities, but no shell: `docker exec` cannot be used to look into a container. Use `docker logs` and `docker cp`.
 
 ## Run
 
@@ -70,6 +61,3 @@ docker run --rm --name uc-intg-hass \
 - Why is this in a subdirectory?
   - To reduce the build context. After building debug & release versions the full project can easily reach multiple
     gigabytes instead of just a few megabytes for the release binary.
-- Why just a Linux container?
-  - Our main development environment is Linux and our resources are limited.
-  - We happily accept PRs to support other architectures.

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Builds the container image for the architecture of this computer.
 
 set -o errexit
 set -o pipefail
@@ -8,14 +9,22 @@ if [ "$(uname)" == "Darwin" ]; then
   exit 1
 fi
 
-cargo build --release
-mkdir -p ./app
-cp ../target/release/uc-intg-hass ./app/
-cp ../configuration.yaml ./app/
+cd "$(dirname "$0")/.."
 
-BUILD_LABELS="\
---build-arg BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ") \
---build-arg VERSION=$(git describe --match "v[0-9]*" --tags HEAD --always) \
---build-arg REVISION=$(git log -1 --format="%H")"
+case "$(uname -m)" in
+  x86_64) arch=amd64 target=Linux-x64 ;;
+  aarch64) arch=arm64 target=Linux-arm64 ;;
+  *) echo "Unsupported architecture: $(uname -m)"; exit 1 ;;
+esac
 
-docker build $BUILD_LABELS -t integration-hass .
+exe=$(tools/build-release.sh)
+archive=$(tools/package.sh "$exe" "$target" dist)
+rm -rf docker/app
+mkdir -p "docker/app/$arch"
+tar -xzf "$archive" -C "docker/app/$arch"
+
+docker build \
+  --build-arg BUILD_DATE="$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+  --build-arg VERSION="$(sed -n 's/^VERSION=//p' "docker/app/$arch/version.txt")" \
+  --build-arg REVISION="$(git log -1 --format="%H")" \
+  -t integration-hass docker

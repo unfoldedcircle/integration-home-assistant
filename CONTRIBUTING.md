@@ -43,12 +43,12 @@ With that out of the way, here's the process of creating a pull request and maki
 
 3. Make sure your changes make the tests pass:
     ```shell
-    cargo test
+    cargo test --locked --workspace --features uc-intg-hass/mdns-sd
     ```
 
 4. Make sure your changes make the lints pass:
     ```shell
-    cargo clippy --features mdns-sd -- -D warnings
+    cargo clippy --locked --workspace --all-targets --features uc-intg-hass/mdns-sd,uc-intg-hass/audio -- -D warnings
     ```
 
     - If clippy is missing, install it with: `rustup component add clippy`.
@@ -62,11 +62,19 @@ With that out of the way, here's the process of creating a pull request and maki
     cargo fmt --all -- --check
     ```
 
-7. If you added new Rust crate dependencies verify their licenses:
+7. If you changed a dependency of the driver on the SDK (`crates/intg-hass`), check it and generate the list of
+   third-party licenses again:
     ```shell
-    cargo install cargo-about
-    cargo about generate about.hbs > integration-hass_licenses.html
+    cargo install --locked cargo-deny@0.22.3 cargo-about@0.9.2
+    cargo deny --locked check
+    cargo about generate --locked --fail -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
     ```
+
+    - A refused license: look for another crate first. A license that allows shipping the driver on the Remote can be
+      added to `deny.toml` and `about.toml`, after asking us. Never a copyleft license such as the GPL.
+    - `ring`, OpenSSL and `native-tls` are banned: the driver has one crypto provider, `aws-lc-rs`. Look for a feature
+      of the crate that uses `rustls` without its own provider.
+    - A new git repository as a source needs our approval as well.
 
 8. Push to your fork and open a pull request. Pull requests with failing checks are not reviewed until they pass.
 
@@ -92,6 +100,17 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
   Wrap at 72 characters.
 - **One logical change per commit.** A user-visible change carries its changelog entry in the same commit.
 - Rebase on `main` instead of merging it into your branch.
+
+### Merging `main` into `sdk-migration`
+
+The driver of `main` is in `crates/legacy` on the branch `sdk-migration`. Git follows the move for `src/`, `tests/`
+and `resources/`, also for a changed file. By hand:
+
+- A change of the root `Cargo.toml` conflicts: keep the one of the workspace and make the change in
+  `crates/legacy/Cargo.toml`.
+- `Cargo.lock`: take the one of the branch and run `cargo check --workspace`, or `cargo update -p <crate>` for a
+  dependency update.
+- A new file of `main` in `src/` has to be in `crates/legacy/src/` afterwards.
 
 ### Changelog
 

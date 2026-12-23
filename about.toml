@@ -1,22 +1,20 @@
+# The list of the third-party software in the driver on the SDK (cargo about). Generate it with
+#   cargo about generate --locked -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
+# The accepted licences are the same as in deny.toml.
 accepted = [
     "Apache-2.0",
-    "MIT",
-    "BSD-2-Clause",
     "BSD-3-Clause",
-    "CDLA-Permissive-2.0",
+    "CC0-1.0",
     "ISC",
+    "MIT",
+    "MIT-0",
     "MPL-2.0",
-    "NOASSERTION",
-    "OpenSSL",
-    "Unicode-DFS-2016",
     "Unicode-3.0",
     "Unlicense",
-    "Zlib"
 ]
+targets = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
+# Only what is in the executable.
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
-
-workarounds = [
-    "ring",
-    "rustls",
-]
+# The crates of this repository are not third-party software.
+private = { ignore = true }

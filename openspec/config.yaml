@@ -37,9 +37,12 @@ context: |
   licenses incompatible with shipping on the Remote. No forked libraries in the tree.
 
   Verification, identical to what CI runs: `cargo fmt --all -- --check`;
-  `cargo clippy --features mdns-sd -- -D warnings`; `cargo test --features mdns-sd`. Behaviour
+  `cargo clippy --locked --workspace
+  --all-targets --features uc-intg-hass/mdns-sd,uc-intg-hass/audio
+  -- -D warnings`;
+  `cargo test --locked --workspace --features uc-intg-hass/mdns-sd`; `tools/check-headers.sh`. Behaviour
   is verified with unit tests and with the connection tests against a fake Home Assistant
-  WebSocket server (`tests/ha_connection.rs`); what can only be verified on a Remote or against
+  WebSocket server (`crates/legacy/tests/ha_connection.rs`); what can only be verified on a Remote or against
   a real Home Assistant is listed as a device check with what it was run on.
 
   Never log secrets (Home Assistant access tokens, values of setup fields, certificates and

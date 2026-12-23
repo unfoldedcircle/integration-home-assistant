@@ -6,7 +6,8 @@
 
 The driver SHALL accept the option `-c` or `--config` with a file name, which the driver before the
 move read its defaults from, and SHALL start without reading the file. It SHALL log a warning that
-the option has no effect.
+the option has no effect. A file `configuration.yaml` in the working directory SHALL NOT be read
+either.
 
 #### Scenario: Start script of an earlier version
 
