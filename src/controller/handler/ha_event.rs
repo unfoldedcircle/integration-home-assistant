@@ -119,22 +119,7 @@ impl Handler<AssistEvent> for Controller {
                 }
             }
             AssistPipelineEvent::Error { data } => {
-                let code = match data.code.as_str() {
-                    "timeout" => AssistantErrorCode::Timeout, // found while testing
-                    "wake-engine-missing"
-                    | "wake-provider-missing"
-                    | "wake-stream-failed"
-                    | "wake-word-timeout"
-                    | "stt-provider-missing"
-                    | "intent-not-supported"
-                    | "tts-not-supported" => AssistantErrorCode::ServiceUnavailable,
-                    "stt-provider-unsupported-metadata" => AssistantErrorCode::InvalidAudio,
-                    "stt-no-text-recognized" => AssistantErrorCode::NoTextRecognized,
-                    "stt-stream-failed" | "intent-failed" | "tts-failed" => {
-                        AssistantErrorCode::UnexpectedError
-                    }
-                    _ => AssistantErrorCode::UnexpectedError,
-                };
+                let code = assistant_error_code(&data.code);
                 AssistantEvent::Error {
                     entity_id,
                     session_id,
@@ -277,5 +262,56 @@ impl Handler<UnsubscribeHaEventsMsg> for Controller {
         } else {
             Err(ServiceError::NotConnected)
         }
+    }
+}
+
+/// Map an error code of a Home Assistant Assist pipeline to the error code of the Remote.
+fn assistant_error_code(code: &str) -> AssistantErrorCode {
+    match code {
+        "timeout" => AssistantErrorCode::Timeout, // found while testing
+        "wake-engine-missing"
+        | "wake-provider-missing"
+        | "wake-stream-failed"
+        | "wake-word-timeout"
+        | "stt-provider-missing"
+        | "intent-not-supported"
+        | "tts-not-supported" => AssistantErrorCode::ServiceUnavailable,
+        "stt-provider-unsupported-metadata" => AssistantErrorCode::InvalidAudio,
+        "stt-no-text-recognized" => AssistantErrorCode::NoTextRecognized,
+        "intent-failed" => AssistantErrorCode::IntentFailed,
+        "tts-failed" => AssistantErrorCode::TtsFailed,
+        _ => AssistantErrorCode::UnexpectedError,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::assistant_error_code;
+    use rstest::rstest;
+    use uc_api::intg::AssistantErrorCode;
+
+    #[rstest]
+    #[case("timeout", AssistantErrorCode::Timeout)]
+    #[case("stt-provider-missing", AssistantErrorCode::ServiceUnavailable)]
+    #[case("intent-not-supported", AssistantErrorCode::ServiceUnavailable)]
+    #[case("tts-not-supported", AssistantErrorCode::ServiceUnavailable)]
+    #[case("stt-provider-unsupported-metadata", AssistantErrorCode::InvalidAudio)]
+    #[case("stt-no-text-recognized", AssistantErrorCode::NoTextRecognized)]
+    #[case("intent-failed", AssistantErrorCode::IntentFailed)]
+    #[case("tts-failed", AssistantErrorCode::TtsFailed)]
+    #[case("stt-stream-failed", AssistantErrorCode::UnexpectedError)]
+    #[case(
+        "an-error-code-of-a-later-version",
+        AssistantErrorCode::UnexpectedError
+    )]
+    fn pipeline_error_code_is_mapped_to_the_assistant_error_code(
+        #[case] code: &str,
+        #[case] expected: AssistantErrorCode,
+    ) {
+        // the error code type has no equality: compare what is sent to the Remote
+        assert_eq!(
+            serde_json::to_value(expected).unwrap(),
+            serde_json::to_value(assistant_error_code(code)).unwrap()
+        );
     }
 }

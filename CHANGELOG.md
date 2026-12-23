@@ -20,6 +20,10 @@ _Changes in the next release_
 - The toggle command of switch and light entities called the Home Assistant service `Toggle` instead of `toggle`. It worked because Home Assistant falls back to the lower-case service name.
 - Light entities: the color temperature didn't work with a current Home Assistant version. The integration read and set it in mireds, which Home Assistant removed in the first half of 2026: the color temperature of a light was not shown, and a command setting it was rejected by Home Assistant, including a brightness sent with it. The color temperature is now read and set in Kelvin (requires Home Assistant 2022.11 or newer).
 - Light entities: a color temperature command uses the color temperature range of the light instead of a fixed range for all lights ([#9](https://github.com/unfoldedcircle/integration-home-assistant/issues/9)).
+- Media player: the `media_id` attribute was never set. It is now the content ID of the media in Home Assistant.
+- Media player: a `play_media` command without a media type was refused by Home Assistant. It is now sent with an empty content type.
+- Commands which Home Assistant refuses are now answered with an error instead of being reported as sent: a cover `position` command without a valid position, and `select_option` without an option. A cover position sent as a whole number in float format, e.g. `50.0`, is accepted.
+- Voice assistant: a failed intent recognition or text-to-speech in Home Assistant is reported with the error codes `INTENT_FAILED` and `TTS_FAILED` instead of `UNEXPECTED_ERROR`.
 
 ### Changed
 - Development: plan work with OpenSpec and Architecture Decision Records.

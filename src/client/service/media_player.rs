@@ -5,6 +5,7 @@
 
 use crate::client::{cmd_from_str, get_required_params};
 use crate::errors::ServiceError;
+use log::warn;
 use serde_json::{Map, Value, json};
 use uc_api::MediaPlayerCommand;
 use uc_api::intg::EntityCommand;
@@ -160,9 +161,20 @@ pub fn handle_media_player(msg: &EntityCommand) -> Result<(String, Option<Value>
                     "Invalid or missing params.media_id attribute".into(),
                 ));
             }
-            if let Some(media_type) = params.get("media_type").and_then(|v| v.as_str()) {
-                data.insert("media_content_type".into(), media_type.into());
-            }
+            // Home Assistant requires the content type and refuses a call without it, but it
+            // accepts an empty one. A media item of a browse result may have an empty type, which
+            // a Remote may leave out or send as null in the play command.
+            let media_type = params
+                .get("media_type")
+                .and_then(|v| v.as_str())
+                .unwrap_or_else(|| {
+                    warn!(
+                        "play_media command for {} without media_type: using an empty content type",
+                        msg.entity_id
+                    );
+                    ""
+                });
+            data.insert("media_content_type".into(), media_type.into());
             // `play_media_action` is the name of the entity feature. It was wrongly used as parameter name in earlier
             // versions and is still accepted for existing clients.
             if let Some(action) = params
@@ -317,6 +329,21 @@ mod tests {
     #[test]
     fn play_media_cmd_without_action_omits_enqueue() {
         let cmd = new_entity_command("play_media", json!({ "media_id": "42", "media_type": "" }));
+
+        let (service, data) = handle_media_player(&cmd).expect("Valid command must return Ok");
+
+        assert_eq!("play_media", service);
+        assert_eq!(
+            Some(json!({ "media_content_id": "42", "media_content_type": "" })),
+            data
+        );
+    }
+
+    #[rstest]
+    #[case(json!({ "media_id": "42" }))]
+    #[case(json!({ "media_id": "42", "media_type": null }))]
+    fn play_media_cmd_without_media_type_sends_an_empty_content_type(#[case] params: Value) {
+        let cmd = new_entity_command("play_media", params);
 
         let (service, data) = handle_media_player(&cmd).expect("Valid command must return Ok");
 

@@ -191,14 +191,20 @@ Home Assistant, the media player SHALL NOT have the attribute.
 
 The media player SHALL have `media_title`, `media_artist`, `media_playlist`, `media_duration` and
 `media_position` with the value of the attribute of the same name in Home Assistant,
-`media_album` with that of `media_album_name`, and `media_type` with that of
-`media_content_type` when it is a text. Each of them SHALL be `null` when Home Assistant does not
-give the attribute, so that a Remote does not keep the information of the media before.
+`media_album` with that of `media_album_name`, `media_type` with a text `media_content_type`, and
+`media_id` with a `media_content_id` of at most 2048 characters. Each SHALL be `null` when Home
+Assistant does not give the attribute, so that a Remote does not keep the information of the
+media before.
 
 #### Scenario: Playing a track
 
 - **WHEN** `media_player.living_room` is playing with `media_title` "Test Song" and `media_artist` "Test Artist"
 - **THEN** the media player has the title "Test Song" and the artist "Test Artist"
+
+#### Scenario: Content identifier
+
+- **WHEN** `media_player.living_room` is playing with `media_content_id` "spotify:track:42" in Home Assistant
+- **THEN** the media player has the `media_id` "spotify:track:42"
 
 #### Scenario: Duration and position
 
@@ -461,6 +467,18 @@ identifier and the type of a media item come from is defined by `media-browsing`
 
 - **WHEN** a Remote sends the command `play_media` for `media_player.kitchen_speaker` with only a media type
 - **THEN** the command is answered with 400 `BAD_REQUEST`, and nothing is sent to Home Assistant
+
+### Requirement: A play_media command without a media type is sent with an empty type
+
+For a command `play_media` without a text `media_type`, the driver SHALL send
+`media_content_type` as an empty text and write a warning to its log. Home Assistant refuses a
+call without the type and accepts an empty one. A media item of a browse answer can have an
+empty type, which a Remote may leave out in the command.
+
+#### Scenario: No media type
+
+- **WHEN** a Remote sends the command `play_media` for `media_player.kitchen_speaker` with the media identifier "42" and no media type
+- **THEN** the driver calls `play_media` with the service data `media_content_id` "42" and an empty `media_content_type`
 
 ### Requirement: The action of play_media is sent as enqueue
 

@@ -69,7 +69,7 @@ pub(crate) fn map_media_player_attributes(
         json::move_entry_or_null(ha_attr, &mut attributes, "media_artist");
         json::move_value_or_null(ha_attr, &mut attributes, "media_album_name", "media_album");
         json::move_entry_or_null(ha_attr, &mut attributes, "media_playlist");
-        json::move_entry_or_null(ha_attr, &mut attributes, "media_id");
+        attributes.insert("media_id".into(), media_id_attribute(ha_attr));
         if let Some(value) = ha_attr.get("media_content_type").and_then(|v| v.as_str()) {
             attributes.insert("media_type".into(), value.into());
         } else {
@@ -270,6 +270,24 @@ pub(crate) fn convert_media_player_entity(
         options: None,
         attributes,
     })
+}
+
+/// Get the `media_id` attribute from the `media_content_id` attribute of Home Assistant.
+///
+/// Returns null to clear the attribute if Home Assistant has no content id, or if the content id
+/// is longer than a media identifier of the Integration API may be,
+/// [uc_api::MEDIA_ID_MAX_LENGTH] characters. Some Home Assistant integrations put a whole URL with
+/// metadata into the content id.
+fn media_id_attribute(ha_attr: &Map<String, Value>) -> Value {
+    match ha_attr.get("media_content_id") {
+        Some(Value::String(id))
+            if !id.is_empty() && id.chars().count() as u64 <= uc_api::MEDIA_ID_MAX_LENGTH =>
+        {
+            Value::String(id.clone())
+        }
+        Some(Value::Number(id)) => Value::String(id.to_string()),
+        _ => Value::Null,
+    }
 }
 
 #[cfg(test)]
@@ -776,5 +794,32 @@ mod tests {
         assert_eq!(Some(&Value::Null), attrs.get("media_position"));
         assert_eq!(Some(&Value::Null), attrs.get("media_image_url"));
         assert_eq!(Some(&Value::Null), attrs.get("media_type"));
+    }
+
+    #[rstest::rstest]
+    #[case(json!({"media_content_id": "spotify:track:42"}), json!("spotify:track:42"))]
+    #[case(json!({"media_content_id": 42}), json!("42"))]
+    #[case(json!({"media_content_id": "ü".repeat(2048)}), json!("ü".repeat(2048)))]
+    #[case(json!({"media_content_id": "x".repeat(2049)}), Value::Null)]
+    #[case(json!({"media_content_id": ""}), Value::Null)]
+    #[case(json!({"media_content_id": null}), Value::Null)]
+    #[case(json!({"media_id": "not an attribute of Home Assistant"}), Value::Null)]
+    #[case(json!({}), Value::Null)]
+    fn media_id_is_the_content_id_of_home_assistant(
+        #[case] ha_attr: Value,
+        #[case] expected: Value,
+    ) {
+        let server = create_test_server();
+        let mut ha_attr = ha_attr.as_object().unwrap().clone();
+
+        let attributes = map_media_player_attributes(
+            &server,
+            "media_player.living_room",
+            "playing",
+            Some(&mut ha_attr),
+        )
+        .unwrap();
+
+        assert_eq!(Some(&expected), attributes.get("media_id"));
     }
 }

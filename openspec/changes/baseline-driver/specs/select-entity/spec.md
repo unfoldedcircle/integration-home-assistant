@@ -117,8 +117,9 @@ identifier: `select` or `input_select`.
 
 For `select_option`, `select_next` and `select_previous` the driver SHALL send the parameters of
 the command as the service data: `option`, the option to select, and `cycle`, whether the
-selection wraps around at the end of the list. A command without parameters SHALL be sent without
-service data. `select_first` and `select_last` SHALL always be sent without service data.
+selection wraps around at the end of the list. `select_next` and `select_previous` without
+parameters SHALL be sent without service data. `select_first` and `select_last` SHALL always be
+sent without service data.
 
 #### Scenario: Select an option
 
@@ -134,6 +135,17 @@ service data. `select_first` and `select_last` SHALL always be sent without serv
 
 - **WHEN** a Remote sends the command `select_next` for `select.hdmi_input` without parameters
 - **THEN** the driver calls `select_next` without service data
+
+### Requirement: The command select_option needs an option
+
+The command `select_option` without the parameter `option` SHALL be answered with the result
+code 400 `BAD_REQUEST`, and no service SHALL be called: Home Assistant refuses the call without
+an option.
+
+#### Scenario: No option
+
+- **WHEN** a Remote sends the command `select_option` for `select.hdmi_input` without an option
+- **THEN** the command is answered with 400 `BAD_REQUEST`, and nothing is sent to Home Assistant
 
 ### Requirement: An unknown select command is rejected
 
