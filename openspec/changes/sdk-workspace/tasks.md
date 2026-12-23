@@ -36,7 +36,7 @@ both. At the end of every phase these pass: `cargo fmt --all -- --check`,
 
 ## 5. Checks on devices, by the maintainers
 
-- [x] 5.1 On a Remote Two and a Remote 3 whose Home Assistant driver is set up: run the driver of the archive in place of the released one. The Remote connects and shows the version of the build, and the log has the start line. Note the memory of the process. Go back to the released driver: the setup and the entities work as before. (Done by the maintainers on a Remote 3, 2026-12-23. Left out on a Remote Two, which runs the driver in the same environment on the same processor.)
+- [x] 5.1 On a Remote Two and a Remote 3 whose Home Assistant driver is set up: run the driver of the archive in place of the released one. The Remote connects and shows the version of the build, and the log has the start line. Note the memory of the process. Go back to the released driver: the setup and the entities work as before. (Done by the maintainers on a Remote 3, 2026-12-23. Left out on a Remote Two, which runs the driver in the same environment on the same processor. Memory at rest, `VmRSS`: 5.4 MB, without a connection and entities; the released driver 15.6 MB.)
 - [ ] 5.2 Start the image of the pull request on x86-64 Linux, on a computer with an Apple processor and on a Raspberry Pi 4 or similar; a Remote connects to it on port 8000.
 
 ## Workflow follow-up

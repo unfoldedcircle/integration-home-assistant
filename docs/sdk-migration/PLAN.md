@@ -158,7 +158,7 @@ tasks), then one to three implementation pull requests into `sdk-migration`.
 | Change | Content | Spec impact | Needs |
 |---|---|---|---|
 | **M1** `sdk-workspace` | The workspace of section 3; the driver of today moved to `crates/legacy` unchanged; lints, release profile, toolchain, `tracing`; a skeleton `intg-hass` on the pinned SDK that answers the version and metadata requests from the embedded `driver.json`; CI (fmt, clippy, test, deny, headers, OpenSpec); the version logic of today with a check of tag against manifest; packaging and the container image per ADR 0004 with the archives of today | `packaging-release` MODIFIED (D-PK-1, D-PK-4, D-PK-6, D-PK-7; of D-PK-5 the macOS archive), `driver-runtime` MODIFIED (D-DR-1 the option `-c`, D-DR-3) | S2, P7 |
-| **M2** `ha-simulation` | `fake-ha`: the fake server of `tests/ha_connection.rs` as a crate, extended to states, events, services, the component's messages, media browsing and an Assist pipeline, scripted and with recorded activity | none (test tooling) | M1 |
+| **M2** `ha-simulation` | `fake-ha`: the fake server of `tests/ha_connection.rs` as a crate, extended to states, events, services, the component's messages, media browsing and an Assist pipeline, scripted and with recorded activity; a test runs the driver of today against it | none (test tooling) | M1 |
 | **M3** `ha-client` | `ha-client` on Tokio: a protocol core without I/O (authentication, identifiers, requests, subscriptions, component detection, heartbeat, reconnect state machine with injected time) and a Tokio layer on `ucr-ws-client`; a typed API with events on a channel; the connection tests ported; a better check for the component | `home-assistant-connection` MODIFIED (D-HA-3), ADR 0005 (client crate with a core without I/O) | M2, P8 |
 | **M4** `settings-store` | The stored settings read as they are without the `config` crate; written as a whole file; the token files; `disconnect_in_standby` read and ignored; the named environment variables; fixtures of every stored format | `driver-configuration` MODIFIED (D-CL-5, D-DC-4, D-DC-9, D-DR-1, D-DR-7) | M1 |
 | **M5** `connection-lifecycle` | The Home Assistant connection in the driver on the SDK: when it connects and disconnects, the retry policy from the settings, disconnected in standby, a rejected token, availability instead of the device state, a command held while connecting | `connection-lifecycle` MODIFIED (D-CL-1 to D-CL-9, D-EC-16, D-DS-11), ADR 0006 (lifecycle on the SDK) | M3, M4, S1, P1 to P5, P14 |
@@ -201,7 +201,8 @@ after the move; they are not a gate.
   first attempt to connect after a wake-up fails, which settles the open question of ADR 0003
   (item 8).
 - Size and memory at rest are not worse than the driver of today, apart from about 3 kB for each
-  offered entity (ADR 0003).
+  offered entity (ADR 0003). Measured on a Remote 3 on 2026-12-23 (`VmRSS`): 15.6 MB for the driver of
+  today, 5.4 MB for the one of M1, which has no connection and no entities.
 - A Remote copes with an installation of several thousand entities: the list of available entities
   and the events when they are registered.
 - The SDK is a released version (P9).
@@ -256,7 +257,7 @@ Questions of this plan, decided with it:
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
 | 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | M1 `sdk-workspace` implemented |
+| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` planned |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.
