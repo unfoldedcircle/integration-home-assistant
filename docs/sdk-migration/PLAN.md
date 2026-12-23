@@ -197,7 +197,9 @@ after the move; they are not a gate.
 - An installation of the released driver upgrades in place: same entities, no new setup, also
   with connection data provided by the Remote.
 - The parity scenarios pass; the differences left are the decided ones.
-- Standby and wake-up, and a reconnect over several days, on a Remote.
+- Standby and wake-up, and a reconnect over several days, on a Remote. This includes how often the
+  first attempt to connect after a wake-up fails, which settles the open question of ADR 0003
+  (item 8).
 - Size and memory at rest are not worse than the driver of today, apart from about 3 kB for each
   offered entity (ADR 0003).
 - A Remote copes with an installation of several thousand entities: the list of available entities
