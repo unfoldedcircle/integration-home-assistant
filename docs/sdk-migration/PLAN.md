@@ -5,7 +5,7 @@
 | **Status** | Accepted 2026-12-23 |
 | **Decision** | [ADR 0002](../adr/0002-move-the-driver-to-the-rust-integration-sdk.md) |
 | **Baseline** | Driver 0.20.0 with the fixes on `main` up to `aac289a`; living specs in [openspec/specs/](../../openspec/specs/) (19 capabilities, 350 requirements) |
-| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `672ca83` when this was written), Tokio, no Actix |
+| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `8dd17cb`; the spikes used `672ca83`), Tokio, no Actix |
 | **Model** | The Rust rewrite of [integration-androidtv](https://github.com/unfoldedcircle/integration-androidtv/tree/rust) |
 
 This file is the method of the move: stages, order, gates and decisions. It is not an
@@ -92,7 +92,7 @@ Stage 0  This plan and ADR 0002 on main; the branch sdk-migration
 Stage 1  SDK prerequisites (issues, then changes in the SDK)        ─┐
 Stage 2  Spikes: entity model, build                                 ├─ parallel
 Stage 3a Migration changes that need no SDK change: M1 … M4          ─┘
-   ── Gate G1: spike ADRs accepted, SDK prerequisites P1–P5 available ──
+   ── Gate G1: spike ADRs accepted, SDK prerequisites P1 to P5 and P14 available ──
 Stage 3b Migration changes on the SDK: M5 … M10
    ── Gate G2: parity, upgrade, device checks ──
 Stage 4  Cutover and release (M11)
@@ -101,25 +101,43 @@ Stage 4  Cutover and release (M11)
 ## 5. Prerequisites outside this repository
 
 Each becomes an issue with the concrete case of this driver. Who fixes it where is decided by
-the maintainers.
+the maintainers. P10, commands of a device that do not wait for each other, was withdrawn: a
+command stays answered once it is sent (ADR 0003).
 
 | # | Needed | The case in this driver | Baseline | Needed by |
 |---|---|---|---|---|
-| P1 | The entities a Remote subscribed to, for a driver | Sent to the Home Assistant component: `entities` in `unfoldedcircle/event/entities/subscribe`, `entity_ids` in `unfoldedcircle/entities/states` | `home-assistant-connection`, `entity-catalog` | M6 |
-| P2 | An identity of a Remote, its host name | The `client_id` of every message to the component | `entity-catalog` ("A Remote is named by its host name") | M6 |
-| P3 | A sign that an awake Remote is connected, without a subscription; or a way to produce available entities on request | A new installation has no subscription: with the SDK's "wanted" alone the driver never connects and offers no entity | D-EC-5, D-CL-4 | M5, M6 |
-| P4 | Many entities: adding and replacing in bulk, without one message per entity | A Home Assistant with thousands of entities; measured in spike S1 | D-EC-5, D-EC-15 | M6 |
-| P5 | The language of a Remote outside a setup | Translation of sensor text values, and names from catalogs | D-SE-8 | M6, M7b |
-| P6 | The `timeout` of a voice command, for the driver | Forwarded to the Assist pipeline of Home Assistant | D-VA-7 | M9 |
-| P7 | The same `uc_api` tag in the SDK and in the driver | The SDK pins v0.27.0, the driver v0.27.1 | — | M1 |
+| P1 to P5 | Support for hubs, one request ([#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)): a device that is wanted while a Remote is awake, also without entities; a refresh by the driver before the available entities and the entity states are answered, at most 5 seconds; the whole list of entities in one step; a code for the reason when there are none; a view of the connected Remotes with host name, language, awake and subscribed entities | The entities are known only after connecting, and the states of before a standby are old. The host name is the `client_id` of every message to the Home Assistant component, the subscribed entities go to it with `unfoldedcircle/event/entities/subscribe` and `unfoldedcircle/entities/states`; the language is for the text values of sensors | `home-assistant-connection`, `entity-catalog`, D-EC-5, D-EC-15, D-CL-4, D-SE-8 | M5, M6, M7b |
+| P6 | The `timeout` of a voice command, for the driver. **Done**: `VoiceSession::timeout()` ([#222](https://github.com/unfoldedcircle/integration-rust-sdk/issues/222)) | Forwarded to the Assist pipeline of Home Assistant | D-VA-7 | M9 |
+| P7 | The same `uc_api` tag in the SDK and in the driver. **Done**: v0.27.1 in both ([#221](https://github.com/unfoldedcircle/integration-rust-sdk/issues/221)) | The SDK had v0.27.0 | — | M1 |
 | P8 | A tagged release of `ucr-ws-client` with its Tokio client | The driver pins v0.3.0, the Actix client | — | M3 (pin by `rev` until then) |
 | P9 | A released SDK | Gate of the final release | ADR 0002 item 7 | M11 |
+| P11 | Typed entities: the tilt position of a cover, and a way to withdraw an attribute. **Done**; what stays different is in section 5.1 ([#223](https://github.com/unfoldedcircle/integration-rust-sdk/issues/223)) | A living requirement of the cover; attributes Home Assistant no longer gives, such as the brightness of a light that is off | `cover-entity`, `light-entity`, `climate-entity`, `select-entity`, `media-player-entity` | M7a, M7d |
+| P12 | `TCP_NODELAY` on the connections of Remotes. **Done** ([#224](https://github.com/unfoldedcircle/integration-rust-sdk/issues/224)) | Several messages sent in one step arrived 40 ms late in spike S1 | — | — |
+| P14 | A driver that was suspended before it has read `enter_standby` makes a new connection after the wake-up ([#229](https://github.com/unfoldedcircle/integration-rust-sdk/issues/229)) | It can keep the dead connection, and the command of the button that woke the Remote goes to it | D-CL-9 | M5 |
 
 Not prerequisites, because the SDK has them: a token for an external driver
 (`IntegrationBuilder::auth_token`, read by the driver from an environment variable, D-DR-11);
-an own connection loop that stays connected through standby (`DeviceHandle::wanted`,
-`set_connection` and `supervisor::RetryPolicy`, D-CL-5); media identifiers up to 2048
-characters (D-MB-11).
+media identifiers up to 2048 characters (D-MB-11).
+
+### 5.1 Where the typed entities stay different from the driver of today
+
+Decided by the maintainers in [#223](https://github.com/unfoldedcircle/integration-rust-sdk/issues/223),
+which has the reasons: the SDK does not change here. Each row becomes a delta of the change named.
+
+| Entity | With the SDK | Driver of today | Change |
+|---|---|---|---|
+| All | An unknown command is answered with 501 | 400 | M7a to M7d |
+| All | An attribute that Home Assistant no longer gives is `null` | The attribute is left out | M7a, M7d |
+| Button | Lists the feature `press` | Lists no feature; the Integration API says that every button has it | M7a |
+| Climate | The limits of the temperature only as a pair, a step of at least 0.1 | Each on its own, any step. Home Assistant always gives both limits | M7a |
+| Select | `cycle` is sent as `true` when the command has none | Not sent; `true` is the default of Home Assistant | M7a |
+| Sensor, number | A whole number is written `21.0` | `21`, the same JSON number. The display is checked on a Remote | M7b |
+| Remote | `num_repeats` 1 and `hold_secs` 0 are sent when the command has none | Not sent; they are the defaults of Home Assistant | M7c |
+| Remote | `repeat` 0 is sent as 1; `repeat` is at most 100, `delay` and `hold` at most 10 seconds | Sent unchanged | M7c |
+| Remote | A sequence without entries is refused | Sent as an empty list | M7c |
+| Media player | Position and duration in whole seconds | With their fraction | M7d |
+| Media player | `play_media` reads the parameter `action` only | Also `play_media_action`, its former name | M7d |
+| Voice assistant | The name of a profile has 1 to 50 characters; the driver shortens a longer one | The name of the pipeline, unchanged | M9 |
 
 ## 6. Spikes
 
@@ -141,14 +159,14 @@ tasks), then one to three implementation pull requests into `sdk-migration`.
 | **M1** `sdk-workspace` | The workspace of section 3; the driver of today moved to `crates/legacy` unchanged; lints, release profile, toolchain, `tracing`; a skeleton `intg-hass` on the pinned SDK that answers the version and metadata requests from the embedded `driver.json`; CI (fmt, clippy, test, deny, headers, OpenSpec); version from the manifest with a tag check; packaging per S2 with a preview identifier | `packaging-release` MODIFIED (D-PK-1, 2, 3, 6, 7, 8), `driver-runtime` MODIFIED (D-DR-2, D-DR-3) | S2, P7 |
 | **M2** `ha-simulation` | `fake-ha`: the fake server of `tests/ha_connection.rs` as a crate, extended to states, events, services, the component's messages, media browsing and an Assist pipeline, scripted and with recorded activity | none (test tooling) | M1 |
 | **M3** `ha-client` | `ha-client` on Tokio: a protocol core without I/O (authentication, identifiers, requests, subscriptions, component detection, heartbeat, reconnect state machine with injected time) and a Tokio layer on `ucr-ws-client`; a typed API with events on a channel; the connection tests ported; a better check for the component | `home-assistant-connection` MODIFIED (D-HA-3), ADR 0005 (client crate with a core without I/O) | M2, P8 |
-| **M4** `settings-store` | The stored settings read as they are without the `config` crate; written as a whole file; the token files; the named environment variables; fixtures of every stored format | `driver-configuration` MODIFIED (D-DC-4, D-DC-9, D-DR-1, D-DR-7) | M1 |
-| **M5** `connection-lifecycle` | The Home Assistant connection in the driver on the SDK: when it connects and disconnects, the retry policy from the settings, standby with and without `disconnect_in_standby`, a rejected token, availability instead of the device state, a command held while connecting | `connection-lifecycle` MODIFIED (D-CL-1 to D-CL-9, D-EC-16, D-DS-11), ADR 0006 (lifecycle on the SDK) | M3, M4, S1, P3 |
+| **M4** `settings-store` | The stored settings read as they are without the `config` crate; written as a whole file; the token files; `disconnect_in_standby` read and ignored; the named environment variables; fixtures of every stored format | `driver-configuration` MODIFIED (D-CL-5, D-DC-4, D-DC-9, D-DR-1, D-DR-7) | M1 |
+| **M5** `connection-lifecycle` | The Home Assistant connection in the driver on the SDK: when it connects and disconnects, the retry policy from the settings, disconnected in standby, a rejected token, availability instead of the device state, a command held while connecting | `connection-lifecycle` MODIFIED (D-CL-1 to D-CL-9, D-EC-16, D-DS-11), ADR 0006 (lifecycle on the SDK) | M3, M4, S1, P1 to P5, P14 |
 | **M6** `entity-catalog` | The entities of Home Assistant in the SDK per ADR 0003: offered, changed, removed; the path with the component; names; the voice assistant entity as a placeholder | `entity-catalog` MODIFIED (D-EC-5 to D-EC-12), `sensor-entity` (D-SE-8) | M5, P1 to P5 |
 | **M7a** `entities-basic` | Switch, button, light, cover, climate, select as typed entities: features, attributes, commands; the unit tests carried over | the six capabilities MODIFIED where a disposition says so (D-LT-6, D-CM-3, D-CM-6, D-SW-3 …) | M6 |
-| **M7b** `entities-values` | Sensor and number: device classes, values, precision, translations, the kept number state | `sensor-entity`, `number-entity` MODIFIED (D-NU-1, D-SE-8) | M6, P5 |
+| **M7b** `entities-values` | Sensor and number: device classes, values, precision, translations, the kept number state | `sensor-entity`, `number-entity` MODIFIED (D-NU-1, D-SE-8) | M6, P1 to P5 |
 | **M7c** `remote-entity` | The remote entity and its commands | `remote-entity` MODIFIED (D-RM-6) | M6 |
 | **M7d** `media-player` | The media player with its attributes and commands, the media position time, browsing and searching through the SDK's media browser | `media-player-entity`, `media-browsing` MODIFIED (D-MP-5, D-MP-13, D-MB-3, D-MB-4, D-MB-7, D-MB-13) | M6 |
-| **M8** `setup-flow` | The setup as a flow of the SDK: the checkbox `expert`, the address page that checks the connection, the expert settings after it, input shown again with its error, one set of limits, the page for connection data of the Remote, texts from catalogs in every language of the Remote | `driver-setup` MODIFIED (D-DS-2 to D-DS-10) | M4, M5 |
+| **M8** `setup-flow` | The setup as a flow of the SDK: the checkbox `expert`, the address page that checks the connection, the expert settings after it without `disconnect_in_standby`, input shown again with its error, one set of limits, the page for connection data of the Remote, texts from catalogs in every language of the Remote | `driver-setup` MODIFIED (D-CL-5, D-DS-2 to D-DS-10) | M4, M5 |
 | **M9** `voice-assist` | The voice assistant entity with profiles, a voice session of the SDK with the Assist pipeline, events and errors, the end of a session when a connection ends | `voice-assist` MODIFIED (D-VA-3, D-VA-6, D-VA-12 to D-VA-14, D-VA-16) | M6, P6 |
 | **M10** `runtime-and-release` | Environment and token of an external driver, advertisement, tracing, the tools as a crate, the container image, README and documentation | `driver-runtime`, `packaging-release` MODIFIED (D-DR-5, D-DR-8, D-DR-11 to D-DR-19, D-PK-4, D-PK-5) | M7, M8, M9 |
 | **M11** `cutover` | Gate G2; the real identifier and name; `crates/legacy` and Actix removed; a maintenance branch off `main`; `sdk-migration` merged into `main`; release | `packaging-release` MODIFIED | all, P9 |
@@ -179,7 +197,10 @@ after the move; they are not a gate.
   with connection data provided by the Remote.
 - The parity scenarios pass; the differences left are the decided ones.
 - Standby and wake-up, and a reconnect over several days, on a Remote.
-- Size and memory at rest are not worse than the driver of today.
+- Size and memory at rest are not worse than the driver of today, apart from about 3 kB for each
+  offered entity (ADR 0003).
+- A Remote copes with an installation of several thousand entities: the list of available entities
+  and the events when they are registered.
 - The SDK is a released version (P9).
 
 ## 9. Decisions
@@ -193,8 +214,12 @@ Taken (maintainers, 2026-12-23; the dispositions of the baseline have the detail
 | A static musl executable; the container image stays; a workspace; `cargo deny`; the version from the manifest; a preview identifier for pre-releases | D-PK-1 to D-PK-8 |
 | No read-only YAML file; no general `UC_` rule; no secure listener; no system mDNS library; authentication of the SDK | D-DR-1, 7, 8, 11, 15 |
 | The setup checks the connection, shows errors on the page, texts from catalogs; the checkbox stays `expert` | D-DS-2 to D-DS-7 |
-| Reconnect delays stay settings; the attempt limit goes; `disconnect_in_standby` stays | D-CL-5, 7, 8 |
+| Reconnect delays stay settings; the attempt limit goes | D-CL-7, 8 |
 | Speaker groups with the SDK's support, not in the driver of today | D-MP-1 |
+| 3 kB of memory for each offered entity; a command is answered once it is sent, as today | ADR 0003 |
+| The registry of the SDK is the only list of entities. A request for them waits up to 5 seconds for current ones; 503 with a code for the reason as long as none were ever loaded | ADR 0003, D-EC-5, D-EC-16 |
+| `disconnect_in_standby` goes, which changes D-CL-5: the driver always disconnects when no Remote is awake; a stored value is ignored | ADR 0003 |
+| The differences of the typed entities | Section 5.1 |
 
 Questions of this plan, decided with it:
 
@@ -210,8 +235,8 @@ Questions of this plan, decided with it:
 
 | Risk | Mitigation |
 |---|---|
-| The SDK changes for the entity model take long | M1 to M4 and S1 do not depend on them; G1 names exactly P1 to P5 |
-| Thousands of entities are too much for the registry of the SDK | S1 measures before M6 is designed; P4 |
+| The SDK changes for the entity model take long | M1 to M4 and S1 do not depend on them; G1 names exactly P1 to P5 and P14 |
+| Thousands of entities are too much for the registry of the SDK | S1 measured it: 3 kB each, no problem up to 5,000; G2 checks a Remote |
 | A fix on `main` is lost in the rewritten code | `crates/legacy` takes the merge; section 11 lists the fixes to make again; the parity scenarios run against both |
 | A rewritten conversion differs from today | The unit tests are carried over with their vectors; parity scenarios on `fake-ha` |
 | Behaviour that only a Remote or a real Home Assistant shows | A run against a real Home Assistant per change; device checks by the maintainers |
@@ -223,8 +248,8 @@ Questions of this plan, decided with it:
 | Stage | State |
 |---|---|
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
-| 1 SDK prerequisites | Not started |
-| 2 Spikes | S1 and S2 started 2026-12-23 |
+| 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P1 to P5 filed as [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230), P14 as [#229](https://github.com/unfoldedcircle/integration-rust-sdk/issues/229) |
+| 2 Spikes | S1 done 2026-12-23, ADR 0003 accepted; S2 done, its ADR follows |
 | 3 Migration changes | Not started |
 | 4 Cutover | Not started |
 

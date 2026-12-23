@@ -33,3 +33,4 @@ what is currently in force. See [docs/workflow.md](../workflow.md) and
 | ------------------------------ | ------------------------------------------------------------------- | -------- |
 | [0001](0001-adopt-openspec.md) | Adopt OpenSpec (`spec-driven-with-adr`) as the spec-driven workflow | Accepted |
 | [0002](0002-move-the-driver-to-the-rust-integration-sdk.md) | Move the driver to the Rust integration SDK, with Tokio and without Actix | Accepted |
+| [0003](0003-mirror-the-home-assistant-entities-in-the-sdk-registry.md) | The Home Assistant entities are mirrored in the SDK's registry, typed, in one device | Accepted |
