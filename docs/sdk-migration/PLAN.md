@@ -5,7 +5,7 @@
 | **Status** | Accepted 2026-12-23 |
 | **Decision** | [ADR 0002](../adr/0002-move-the-driver-to-the-rust-integration-sdk.md) |
 | **Baseline** | Driver 0.20.0 with the fixes on `main` up to `aac289a`; living specs in [openspec/specs/](../../openspec/specs/) (19 capabilities, 350 requirements) |
-| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `8185038`; the spikes used `672ca83`), Tokio, no Actix |
+| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `83204ad`; the spikes used `672ca83`), Tokio, no Actix |
 | **Model** | The Rust rewrite of [integration-androidtv](https://github.com/unfoldedcircle/integration-androidtv/tree/rust) |
 
 This file is the method of the move: stages, order, gates and decisions. It is not an

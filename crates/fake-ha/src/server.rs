@@ -247,6 +247,12 @@ impl State {
             .get(&connection)
             .is_some_and(|connection| connection.authenticated);
         match message {
+            message if !authenticated && self.holds.contains("auth") => {
+                self.held.push(Held {
+                    connection,
+                    message,
+                });
+            }
             message if !authenticated => self.authenticate(connection, &message),
             Value::Array(messages) => {
                 for message in &messages {
@@ -257,7 +263,7 @@ impl State {
         }
     }
 
-    fn authenticate(&mut self, number: usize, message: &Value) {
+    pub(crate) fn authenticate(&mut self, number: usize, message: &Value) {
         let problem = if message["type"] != "auth" {
             Some("not a valid value for dictionary value @ data['type']".to_owned())
         } else if message.get("id").is_some() {

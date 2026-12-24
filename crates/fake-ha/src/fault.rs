@@ -86,7 +86,7 @@ impl FakeHa {
     }
 
     /// Keeps the messages of this type unanswered until [`release`](Self::release). Other messages
-    /// are answered meanwhile.
+    /// are answered meanwhile. With `auth` a client waits for the answer to its access token.
     pub fn hold(&self, kind: &str) {
         self.state().holds.insert(kind.to_owned());
     }
@@ -101,7 +101,11 @@ impl FakeHa {
             .partition(|held| held.message["type"] == kind);
         state.held = held;
         for held in released {
-            state.answer(held.connection, &held.message);
+            if kind == "auth" {
+                state.authenticate(held.connection, &held.message);
+            } else {
+                state.answer(held.connection, &held.message);
+            }
         }
     }
 }
