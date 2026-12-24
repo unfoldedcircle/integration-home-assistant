@@ -21,8 +21,7 @@ None.
 
 ### Modified Capabilities
 
-- `media-player-entity`, `media-browsing`: the differences above, and the defaults of the open questions MP-1 to MP-6 in the design.
-- `entity-catalog`: the features of a media player are an exception to telling every changed definition at once (MP-1).
+- `media-player-entity`, `media-browsing`: the differences above, and those answered with the questions MP-1 to MP-6 in the design.
 
 ## Impact
 
