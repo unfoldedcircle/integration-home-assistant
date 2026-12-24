@@ -242,6 +242,8 @@ impl Catalog {
         let list = self.list(&states);
         let (read, offered) = (states.len(), list.len());
         if whole {
+            let entities = &self.offered;
+            self.commands.retain(|id| entities.contains_key(id));
             list.replace_all().await.map_err(failed)?;
             info!(read, offered, "the entities of Home Assistant are loaded");
         } else {
@@ -287,6 +289,7 @@ impl Catalog {
             return Ok(());
         };
         info!(entity_id, "the entity was removed from Home Assistant");
+        self.commands.retain(|id| id != entity_id);
         offered.remove().await.map_err(failed)
     }
 
