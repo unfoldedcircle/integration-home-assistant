@@ -153,7 +153,8 @@ Each has a default that this change follows. None blocks it.
   unavailable, today only with its next request (D-BT-1, kept in the baseline). A press is not reported in either case.
   Default: as the ADR says. Alternative: changes of buttons are not passed on, an exception to the ADR.
 - **EC-3, entities chosen in Home Assistant.** The list a Remote gets next has the chosen ones and those offered before; today only the
-  chosen ones. Taking the others back at that moment would make an entity in use unavailable if the user did not choose it.
+  chosen ones. Taking the others back would make an entity in use unavailable if the list does not have it. The component (2.3.6) puts
+  the entities in use into the list, so this is only a precaution. How to test it: `docs/sdk-migration/DIFFERENCES.md`.
 - **EC-4, for M7d: features that change with the state.** Answered on 2026-12-24 with MP-1 of the change `media-player`: told at once.
 - **EC-5, a known entity with a state that cannot be converted**, when the whole list is read. It is taken back, and a Remote shows it as
   unavailable until it has a good state. Today the driver says nothing, and commands still go to Home Assistant. No such entity is known, and none
