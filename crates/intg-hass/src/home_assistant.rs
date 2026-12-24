@@ -16,13 +16,14 @@ use tracing::{error, info, warn};
 use ucr_integration::config::ConfigError;
 use ucr_integration::hub::{HubHandle, RefreshError, RefreshRequest};
 use ucr_integration::supervisor::{ConnectError, Link, RetryPolicy, Supervisor, SupervisorHandle};
-use ucr_integration::{Error, IntegrationHandle, Remotes, Wanted};
+use ucr_integration::{Error, IntegrationHandle, Remotes, Text, Wanted};
 
 use crate::APP_VERSION;
 use crate::catalog::{Catalog, RemoteView};
 use crate::display::Display;
 use crate::entities::Commands;
 use crate::settings::{Access, ConnectionSettings, Reconnect, Settings, SettingsStore};
+use crate::voice::{Pipelines, Voice};
 
 /// The identifier of the hub, for the log.
 const HUB: &str = "home-assistant";
@@ -77,11 +78,12 @@ impl HomeAssistant {
     /// # Errors
     ///
     /// [`Error::Stopped`] if the driver is not running any more
-    pub async fn start(
+    pub(crate) async fn start(
         driver: &IntegrationHandle,
         store: SettingsStore,
         settings: Settings,
         options: ConnectionOptions,
+        assistant: Text,
     ) -> Result<Self, Error> {
         let hub = driver.add_hub(HUB).await?;
         let (sender, client) = watch::channel(None);
@@ -89,6 +91,7 @@ impl HomeAssistant {
         let (refresh, refreshes) = watch::channel(None);
         hub.set_refresh(move |what| ask(refreshes.clone(), what))
             .await?;
+        let commands = Commands::new(client);
         let connector = Arc::new(Connector {
             store,
             settings: watch::Sender::new(Arc::new(Current {
@@ -99,7 +102,8 @@ impl HomeAssistant {
             options,
             series: Mutex::default(),
             hub: hub.clone(),
-            commands: Commands::new(client),
+            voice: Voice::new(commands.clone(), assistant),
+            commands,
             remotes: driver.remotes(),
             remote: Mutex::default(),
             client: sender,
@@ -219,6 +223,8 @@ struct Series {
     wanted: Wanted,
     /// How the sensors are displayed, if it was read in this series.
     display: Display,
+    /// The Assist pipelines that were read last.
+    pipelines: Pipelines,
 }
 
 impl Series {
@@ -253,6 +259,7 @@ struct Connector {
     series: Mutex<Option<Series>>,
     hub: HubHandle,
     commands: Commands,
+    voice: Voice,
     remotes: Remotes,
     /// What was last known of the Remote.
     remote: Mutex<RemoteView>,
@@ -279,6 +286,7 @@ impl Connector {
             attempts: 0,
             since: Instant::now(),
             display: Display::default(),
+            pipelines: Pipelines::default(),
         });
         let result = self.connection(&link, &mut series).await;
         if let Err(ConnectError::Unreachable(_)) = result {
@@ -295,6 +303,7 @@ impl Connector {
             attempts,
             since,
             display,
+            pipelines,
             ..
         } = series;
         if !access.is_complete() {
@@ -319,9 +328,10 @@ impl Connector {
         let mut catalog = Catalog::new(
             self.hub.clone(),
             self.commands.clone(),
+            self.voice.clone(),
             client.clone(),
             remote.clone(),
-            display,
+            (display, pipelines),
         );
         let (refresh, mut refreshes) = mpsc::channel(MAX_REFRESHES_WAITING);
         let lent = Lent(self);
@@ -394,11 +404,8 @@ impl Connector {
                 Some(Event::Removed { entity_id }) => catalog.removed(&entity_id).await?,
                 Some(Event::ComponentEntities(states)) => catalog.chosen(&states).await?,
                 // A replaced request for states is one the catalog has replaced itself.
-                Some(
-                    Event::Authenticated { .. }
-                    | Event::StatesReplaced { .. }
-                    | Event::Subscription { .. },
-                ) => {}
+                Some(Event::Authenticated { .. } | Event::StatesReplaced { .. }) => {}
+                Some(Event::Subscription { key, what }) => self.voice.update(key, what),
                 None => return Err(ConnectError::Unreachable("the client is gone".to_owned())),
             }
         }
@@ -430,6 +437,7 @@ impl Lent<'_> {
 impl Drop for Lent<'_> {
     fn drop(&mut self) {
         self.0.client.send_replace(None);
+        self.0.voice.disconnected();
         self.0.refresh.send_replace(None);
     }
 }

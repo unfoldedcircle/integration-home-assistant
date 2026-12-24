@@ -32,8 +32,7 @@ _Changes in the next release_
 
 ### Changed
 - The driver moves to the [Rust integration SDK](https://github.com/unfoldedcircle/integration-rust-sdk). Its test
-  versions are the pre-releases `0.30.0-alpha.N`, with archives and a container image as before. The voice assistant is
-  not available yet. The stored settings and the identifiers of the entities stay the same.
+  versions are the pre-releases `0.30.0-alpha.N`, with archives and a container image as before. The stored settings and the identifiers of the entities stay the same.
 - Driver setup:
   - The expert settings follow the page for the address and the access token, instead of replacing it.
   - The connection to Home Assistant is kept until new settings are stored.
@@ -48,6 +47,13 @@ _Changes in the next release_
   fails if only the file `home-assistant.json` is mounted. Only its owner can read the file.
 - A command sent while the driver reconnects after a standby waits for the connection instead of failing.
 - The availability of the Unfolded Circle component is no longer requested all the time while the driver is connected.
+- Voice assistant:
+  - A voice command right after a standby waits for the connection to Home Assistant instead of failing.
+  - A session always ends with the event `finished` or `error`, also when the connection to Home Assistant is lost.
+  - A command that Home Assistant refuses is reported with an `error` event instead of the answer to `voice_start`.
+  - The speech recognition is cancelled if the Remote disconnects while the user is speaking.
+  - A command without a time limit ends after 30 seconds. It was limited by Home Assistant to 300 seconds.
+  - The name is available in all languages of the driver setup.
 - An unknown entity command is answered with the code 501 instead of 400.
 - Media player:
   - Changed features are sent at once.

@@ -50,5 +50,8 @@
       "heartbeat_order": "De heartbeat-time-out moet langer zijn dan het heartbeat-interval.",
       "reconnect_order": "De max. herverbindingsvertraging mag niet korter zijn dan de eerste."
     }
+  },
+  "assist": {
+    "name": "Spraakassistent (Assist)"
   }
 }

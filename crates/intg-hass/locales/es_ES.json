@@ -50,5 +50,8 @@
       "heartbeat_order": "El tiempo de espera de heartbeat debe ser mayor que el intervalo de heartbeat.",
       "reconnect_order": "El retardo máximo de reconexión no debe ser menor que el inicial."
     }
+  },
+  "assist": {
+    "name": "Asistente de voz (Assist)"
   }
 }

@@ -50,5 +50,8 @@
       "heartbeat_order": "The heartbeat timeout has to be longer than the heartbeat interval.",
       "reconnect_order": "The max reconnect delay must not be shorter than the initial one."
     }
+  },
+  "assist": {
+    "name": "Voice assistant (Assist)"
   }
 }

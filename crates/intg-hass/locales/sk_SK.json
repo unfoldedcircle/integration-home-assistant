@@ -50,5 +50,8 @@
       "heartbeat_order": "Časový limit heartbeat musí byť dlhší ako interval heartbeat.",
       "reconnect_order": "Max. oneskorenie pripojenia nesmie byť kratšie ako počiatočné."
     }
+  },
+  "assist": {
+    "name": "Hlasový asistent (Assist)"
   }
 }

@@ -10,8 +10,8 @@ use ucr_integration::i18n::Args;
 use ucr_integration::setup::{Field, Form, InputValues};
 use url::Url;
 
-use super::texts::Texts;
 use crate::settings::{Access, AddressError, ConnectionSettings, Settings, limits, parse_address};
+use crate::texts::Section;
 
 /// The field that only the page after a failed check has.
 const SAVE_ANYWAY: &str = "save_anyway";
@@ -42,7 +42,7 @@ impl Draft {
         &mut self,
         input: &InputValues,
         access: &Access,
-        texts: &Texts,
+        texts: &Section,
     ) -> Result<(), Text> {
         if let Some(token) = input.get("token").map(str::trim)
             && !token.is_empty()
@@ -55,7 +55,12 @@ impl Draft {
         Ok(())
     }
 
-    fn taken(&self, input: &InputValues, access: &Access, texts: &Texts) -> Result<Settings, Text> {
+    fn taken(
+        &self,
+        input: &InputValues,
+        access: &Access,
+        texts: &Section,
+    ) -> Result<Settings, Text> {
         let mut settings = self.settings.clone();
         if let Some(entered) = input.get("url") {
             let url = address(entered).map_err(|key| texts.get(key))?;
@@ -110,7 +115,7 @@ impl Draft {
     /// `failed`: the check of the connection has failed before.
     pub(super) fn address_page(
         &self,
-        texts: &Texts,
+        texts: &Section,
         access: &Access,
         provided: bool,
         failed: bool,
@@ -147,7 +152,7 @@ impl Draft {
     }
 
     /// The page for the settings of the connection.
-    pub(super) fn expert_page(&self, texts: &Texts) -> Form {
+    pub(super) fn expert_page(&self, texts: &Section) -> Form {
         let form = Form::new(texts.get("expert.title")).id("expert");
         let form = numbers().into_iter().fold(form, |form, number| {
             let entered = self.entered(number.id);
@@ -244,7 +249,7 @@ impl Number {
         (in_range && (self.decimals > 0 || value.fract() == 0.0)).then_some(value)
     }
 
-    fn problem(&self, texts: &Texts) -> Text {
+    fn problem(&self, texts: &Section) -> Text {
         let args = Args::new()
             .with("min", self.min.to_string())
             .with("max", self.max.to_string());
@@ -390,8 +395,8 @@ mod tests {
 
     const TOKEN: &str = "a-secret-token";
 
-    fn texts() -> Texts {
-        Texts::new().expect("valid documents")
+    fn texts() -> Section {
+        crate::texts::Texts::new().expect("valid documents").setup()
     }
 
     fn settings() -> Settings {

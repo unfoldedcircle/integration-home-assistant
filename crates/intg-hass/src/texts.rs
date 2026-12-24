@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Unfolded Circle ApS, Markus Zehnder <markus.z@unfoldedcircle.com>
 // SPDX-License-Identifier: MPL-2.0
 
-//! The texts of the setup, in every language of `locales/`. The SDK sends the ones the user needs.
+//! The texts of the driver, in every language of `locales/`.
 
 use ucr_integration::Text;
 use ucr_integration::i18n::{Args, Catalog, CatalogError};
@@ -9,9 +9,16 @@ use ucr_integration::i18n::{Args, Catalog, CatalogError};
 /// The language and the content of each document, written by the build script.
 const DOCUMENTS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 
-/// The texts by their key below `setup`. Cheap to clone.
+/// All texts by their key. Cheap to clone.
 #[derive(Clone)]
-pub(super) struct Texts(Catalog);
+pub(crate) struct Texts(Catalog);
+
+/// The texts of a part of the driver, by their key in it. Cheap to clone.
+#[derive(Clone)]
+pub(crate) struct Section {
+    texts: Texts,
+    name: &'static str,
+}
 
 impl Texts {
     /// Reads the documents.
@@ -19,7 +26,7 @@ impl Texts {
     /// # Errors
     ///
     /// [`CatalogError`] if one of them is not valid, which the tests do not let through
-    pub(super) fn new() -> Result<Self, CatalogError> {
+    pub(crate) fn new() -> Result<Self, CatalogError> {
         let builder = Catalog::builder();
         let documents = DOCUMENTS.iter();
         let builder = documents.fold(builder, |all, (language, json)| {
@@ -28,23 +35,48 @@ impl Texts {
         Ok(Self(builder.build()?))
     }
 
-    pub(super) fn get(&self, key: &str) -> Text {
-        self.0.text(&format!("setup.{key}"))
+    /// The texts of the setup.
+    pub(crate) fn setup(&self) -> Section {
+        let texts = self.clone();
+        Section {
+            texts,
+            name: "setup",
+        }
     }
 
-    pub(super) fn with(&self, key: &str, args: &Args) -> Text {
-        self.0.format(&format!("setup.{key}"), args)
+    /// The name of the voice assistant. The driver before had it by language only, such as `de`: a
+    /// Remote finds it there as well, also in a variant the driver has no text for.
+    pub(crate) fn assistant(&self) -> Text {
+        let name = self.0.text("assist.name");
+        let languages = self.0.languages().into_iter();
+        languages.fold(name.clone(), |all, variant| {
+            let language = variant.split('_').next().unwrap_or(variant);
+            match name.get(variant) {
+                Some(text) if language != "en" => all.with(language, text),
+                _ => all,
+            }
+        })
+    }
+}
+
+impl Section {
+    pub(crate) fn get(&self, key: &str) -> Text {
+        self.texts.0.text(&format!("{}.{key}", self.name))
+    }
+
+    pub(crate) fn with(&self, key: &str, args: &Args) -> Text {
+        self.texts.0.format(&format!("{}.{key}", self.name), args)
     }
 
     /// What is wrong with the field that has this label.
-    pub(super) fn about(&self, label: &str, message: &Text) -> Text {
+    pub(crate) fn about(&self, label: &str, message: &Text) -> Text {
         let label = self.get(label);
         let in_language = |language: &str| {
             let (label, message) = (label.get(language), message.get(language));
             Some(format!("{}: {}", label?, message?))
         };
         let english = Text::en(in_language("en").unwrap_or_default());
-        let languages = self.0.languages();
+        let languages = self.texts.0.languages();
         languages
             .into_iter()
             .fold(english, |text, language| match in_language(language) {
@@ -138,7 +170,7 @@ mod tests {
 
     #[test]
     fn a_message_about_a_field_has_its_label_in_each_language() {
-        let texts = Texts::new().expect("valid documents");
+        let texts = Texts::new().expect("valid documents").setup();
         let message = texts.get("error.token_missing");
         let text = texts.about("url.label", &message);
         assert_eq!(
@@ -149,5 +181,25 @@ mod tests {
             text.get("de_CH"),
             Some("WebSocket API URL: Gib ein Zugriffstoken ein.")
         );
+    }
+
+    #[test]
+    fn the_voice_assistant_keeps_the_languages_it_had() {
+        let name = Texts::new().expect("valid documents").assistant();
+        for (language, expected) in [
+            ("en", "Voice assistant (Assist)"),
+            ("de", "Sprachassistent (Assist)"),
+            ("es", "Asistente de voz (Assist)"),
+            ("fr", "Assistant vocal (Assist)"),
+            ("it", "Assistenti vocali (Assist)"),
+            ("nl", "Spraakassistent (Assist)"),
+            ("no", "Språkassistent (Assist)"),
+            ("pt", "Assistente de voz (Assist)"),
+            ("sv", "Språkassistent (Assist)"),
+        ] {
+            assert_eq!(name.get(language), Some(expected), "{language}");
+        }
+        assert_eq!(name.get("de_CH"), name.get("de"));
+        assert!(name.get("pl_PL").is_some());
     }
 }

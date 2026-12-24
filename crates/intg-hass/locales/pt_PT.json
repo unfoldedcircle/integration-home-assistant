@@ -50,5 +50,8 @@
       "heartbeat_order": "O tempo limite do heartbeat tem de ser superior ao intervalo do heartbeat.",
       "reconnect_order": "O atraso máximo de nova ligação não pode ser inferior ao inicial."
     }
+  },
+  "assist": {
+    "name": "Assistente de voz (Assist)"
   }
 }

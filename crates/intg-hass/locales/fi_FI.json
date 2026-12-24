@@ -50,5 +50,8 @@
       "heartbeat_order": "Heartbeat-aikakatkaisun on oltava pidempi kuin heartbeat-välin.",
       "reconnect_order": "Uudelleenyhdistämisen enimmäisviive ei saa olla alkuviivettä lyhyempi."
     }
+  },
+  "assist": {
+    "name": "Ääniavustaja (Assist)"
   }
 }

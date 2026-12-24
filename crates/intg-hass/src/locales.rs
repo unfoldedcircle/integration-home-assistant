@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Unfolded Circle ApS, Markus Zehnder <markus.z@unfoldedcircle.com>
 // SPDX-License-Identifier: MPL-2.0
 
-//! The documents with the texts of the setup in `locales/`. The build script uses this file as well, and
+//! The documents with the texts of the driver in `locales/`. The build script uses this file as well, and
 //! writes the list of them into the build: a language is added with a file.
 
 use std::io;

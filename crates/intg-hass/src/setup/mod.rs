@@ -8,20 +8,19 @@
 
 mod check;
 mod pages;
-mod texts;
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use tracing::{error, info};
 use ucr_integration::Text;
-use ucr_integration::i18n::{Args, CatalogError};
+use ucr_integration::i18n::Args;
 use ucr_integration::setup::{Form, InputValues, SetupContext, SetupError, SetupFlow};
 
 use crate::home_assistant::HomeAssistant;
+use crate::texts::Section;
 use check::{Failure, check};
 use pages::{Draft, saves_anyway, shown};
-use texts::Texts;
 
 /// How long a setup may take, unless `UC_SETUP_TIMEOUT` says something else.
 pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(300);
@@ -32,20 +31,17 @@ const CONNECTION_LIMIT: Duration = Duration::from_secs(10);
 /// The setup of the driver. Cheap to clone.
 #[derive(Clone)]
 pub(crate) struct Setup {
-    texts: Texts,
+    texts: Section,
     /// Set before the driver takes the first message of a Remote.
     home_assistant: Arc<OnceLock<HomeAssistant>>,
 }
 
 impl Setup {
-    /// # Errors
-    ///
-    /// [`CatalogError`] if the texts are not valid
-    pub(crate) fn new() -> Result<Self, CatalogError> {
-        Ok(Self {
-            texts: Texts::new()?,
+    pub(crate) fn new(texts: Section) -> Self {
+        Self {
+            texts,
             home_assistant: Arc::default(),
-        })
+        }
     }
 
     /// What the setup changes.
