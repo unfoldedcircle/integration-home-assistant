@@ -78,7 +78,9 @@ does not work around it.
    different from the living specs, the difference is agreed (section 5.1 of the plan) and a delta
    in the change of that entity type.
 7. **State changes are not filtered in the driver.** Every change of an offered entity is given
-   to the SDK.
+   to the SDK. One exception: the features of a media player, which with many integrations follow
+   what it plays, are given when a Remote asks for the available entities, as today (amended with
+   the change `media-player`, question MP-1).
 8. **A request of a Remote waits for current entities, at most 5 seconds.** Before the SDK answers
    the available entities or the entity states, it asks the driver to bring them up to date, which
    is done when the driver has connected and read them. After 5 seconds it answers with what the
