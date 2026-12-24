@@ -221,6 +221,11 @@ pub async fn named_remote(driver: &Driver, name: Option<&str>) -> TestRemote {
 
 /// Answers what the driver asks a Remote that has connected.
 pub async fn tell(remote: &mut TestRemote, name: &str) {
+    tell_in(remote, name, "en_US").await;
+}
+
+/// The same with the language of the Remote.
+pub async fn tell_in(remote: &mut TestRemote, name: &str, language: &str) {
     for _ in 0..3 {
         let request = remote.expect("a request", |m| m["kind"] == "req").await;
         let request = request.expect("a request");
@@ -234,15 +239,30 @@ pub async fn tell(remote: &mut TestRemote, name: &str) {
                 ("version", data)
             }
             Some("get_supported_entity_types") => {
-                let types = json!(["button", "switch", "webview"]);
+                let types = json!(["button", "switch", "sensor", "number", "webview"]);
                 ("supported_entity_types", types)
             }
-            _ => ("localization_cfg", json!({"language_code": "en_US"})),
+            _ => ("localization_cfg", json!({"language_code": language})),
         };
-        let answer = json!({"kind": "resp", "req_id": request["id"], "code": 200, "msg": msg, "msg_data": data});
-        let sent = remote.send_text(&answer.to_string()).await;
-        sent.expect("sent");
+        respond(remote, &request, msg, &data).await;
     }
+}
+
+/// The Remote has another language now, which the driver learns when it asks to connect.
+pub async fn change_language(remote: &mut TestRemote, language: &str) {
+    event(remote, "connect").await;
+    let asks = |message: &Value| message["msg"] == "get_localization_cfg";
+    let request = remote.expect("the question for the language", asks).await;
+    let data = json!({"language_code": language});
+    let request = request.expect("a request");
+    respond(remote, &request, "localization_cfg", &data).await;
+}
+
+async fn respond(remote: &mut TestRemote, request: &Value, msg: &str, data: &Value) {
+    let answer =
+        json!({"kind": "resp", "req_id": request["id"], "code": 200, "msg": msg, "msg_data": data});
+    let sent = remote.send_text(&answer.to_string()).await;
+    sent.expect("sent");
 }
 
 /// The messages about entities that arrive within the time: the message, the entity and its state.

@@ -340,6 +340,17 @@ fn a_change_has_the_state_the_attributes_and_the_time() {
 }
 
 #[test]
+fn a_state_can_become_empty() {
+    let mut run = Run::ready(&quiet());
+    run.event(2, change("sensor.message", ""));
+    let events = run.events();
+    let [Event::StateChanged { entity, .. }] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(entity.state, "");
+}
+
+#[test]
 fn a_removed_entity_has_no_new_state() {
     let mut run = Run::ready(&quiet());
     let mut removed = change("switch.desk_lamp", "on");
@@ -365,7 +376,6 @@ fn an_event_that_is_no_change_of_a_state_is_ignored() {
         without,
         number,
         attributes,
-        change("light.kitchen", ""),
         change("nodot", "on"),
         json!({}),
         Value::Null,

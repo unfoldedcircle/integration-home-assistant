@@ -63,7 +63,7 @@ pub enum Event {
     },
     /// The state or the attributes of an entity have changed.
     StateChanged {
-        /// The new state.
+        /// The new state. Its text can be empty.
         entity: EntityState,
         /// When it happened, by the clock of Home Assistant.
         time_fired: Option<OffsetDateTime>,

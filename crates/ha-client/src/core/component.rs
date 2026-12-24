@@ -449,7 +449,7 @@ fn change_of(mut event: Value) -> Option<Meaning> {
         state,
         attributes,
     };
-    (!entity.state.is_empty()).then_some(Meaning::Changed { entity, time_fired })
+    Some(Meaning::Changed { entity, time_fired })
 }
 
 fn entity_id_of(fields: &mut Fields) -> Option<String> {
