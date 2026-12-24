@@ -42,6 +42,22 @@ fn the_driver_does_not_start_with_an_address_it_cannot_use() {
     assert!(log.contains("UC_HASS_URL cannot be used"), "{log}");
 }
 
+#[test]
+fn an_empty_token_variable_is_an_error_in_the_log() {
+    // With an address it cannot use, so that the program ends.
+    let output = driver()
+        .env("UC_HASS_TOKEN", "")
+        .env("UC_HASS_URL", "ha.example.com")
+        .env("UC_INTEGRATION_HTTP_PORT", "0")
+        .output()
+        .expect("the driver runs");
+    let log = [output.stdout, output.stderr].concat();
+    let log = String::from_utf8_lossy(&log);
+    let line = log.lines().find(|line| line.contains("UC_HASS_TOKEN"));
+    let line = line.unwrap_or_else(|| panic!("no line on the token: {log}"));
+    assert!(line.contains("ERROR"), "{line}");
+}
+
 /// A running driver with its configuration directory. Both are gone at the end of the test.
 struct Running {
     process: Child,
