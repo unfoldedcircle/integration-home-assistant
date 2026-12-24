@@ -231,7 +231,7 @@ Questions of this plan, decided with it:
 
 | # | Question | Decision | Used by |
 |---|---|---|---|
-| Q1 | Identifier and name of pre-releases | Changed on 2026-12-23 (WS-4): `hass`, "Home Assistant", as the released driver, in one archive compatible with the one of today. A pre-release takes the place of the released driver and uses its configuration directory. Whether the released driver can read the files after a pre-release has changed them is to be decided with the first change that writes them (M4). An archive for the installation as a custom integration can be added during or at the end of the move | M1 |
+| Q1 | Identifier and name of pre-releases | Changed on 2026-12-23 (WS-4): `hass`, "Home Assistant", as the released driver, in one archive compatible with the one of today. A pre-release takes the place of the released driver and uses its configuration directory. The released driver can read the files after a pre-release has changed them (M4). An archive for the installation as a custom integration can be added during or at the end of the move | M1 |
 | Q2 | Version line | `0.30.0-alpha.N`, `-beta.N`, `-rc.N`, `0.30.0`; `0.20.x` and `0.2x` stay for `main` | M1 |
 | Q3 | Typed entities of the SDK for every entity type, or raw ones for some | Typed everywhere: it gives the SDK's strict input (D-LT-6), and this driver is the SDK's acceptance test. S1 tries both with the light and confirms it in ADR 0003 | S1 |
 | Q4 | The driver of today as `crates/legacy` until the cutover | Yes (ADR 0002 item 5) | M1 |
@@ -257,7 +257,7 @@ Questions of this plan, decided with it:
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
 | 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived |
+| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` planned |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.
