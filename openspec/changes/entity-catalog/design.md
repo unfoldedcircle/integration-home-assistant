@@ -154,9 +154,7 @@ Each has a default that this change follows. None blocks it.
   Default: as the ADR says. Alternative: changes of buttons are not passed on, an exception to the ADR.
 - **EC-3, entities chosen in Home Assistant.** The list a Remote gets next has the chosen ones and those offered before; today only the
   chosen ones. Taking the others back at that moment would make an entity in use unavailable if the user did not choose it.
-- **EC-4, for M7d: features that change with the state.** Home Assistant lets an integration change the features of an entity at any time, and
-  media players do so. Told at once (ADR 0003), that is a new definition each time. Today a Remote gets the features of
-  the moment in which it reads the available entities. Nothing to decide here: switches and buttons have fixed features.
+- **EC-4, for M7d: features that change with the state.** Answered on 2026-12-24 with MP-1 of the change `media-player`: told at once.
 - **EC-5, a known entity with a state that cannot be converted**, when the whole list is read. It is taken back, and a Remote shows it as
   unavailable until it has a good state. Today the driver says nothing, and commands still go to Home Assistant. No such entity is known, and none
   was found in the comparison; it could concern a light with a colour that has the wrong number of values. Default: this.

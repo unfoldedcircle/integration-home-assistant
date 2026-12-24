@@ -140,6 +140,10 @@ which has the reasons: the SDK does not change here. Each row becomes a delta of
 | Remote | A sequence without entries is refused | Sent as an empty list | M7c |
 | Media player | Position and duration in whole seconds | With their fraction | M7d |
 | Media player | `play_media` reads the parameter `action` only | Also `play_media_action`, its former name | M7d |
+| Media player | Changed features are told at once | With the next request for the available entities | M7d |
+| Media player | A text that Home Assistant gives as a number is a text, with a warning in the log | The number | M7d |
+| Media player | A position without a time gets the time the driver got it | The time is `null` | M7d |
+| Media browsing | A browsed item without a title gets its identifier; a child with an empty title is left out; an empty type is left out | All three are given as empty texts | M7d |
 | Voice assistant | The name of a profile has 1 to 50 characters; the driver shortens a longer one | The name of the pipeline, unchanged | M9 |
 
 ## 6. Spikes

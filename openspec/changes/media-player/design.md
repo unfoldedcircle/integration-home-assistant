@@ -18,7 +18,7 @@ Measured against the implementation of `remote-entity`; line numbers are those o
 ### What the SDK provides
 
 A typed entity, and `MediaBrowser` for both requests. The time of an event is in `Event::StateChanged` of `ha-client`. The SDK differs from today in five places that were not
-agreed yet and are questions below: a position always has a time (MP-2), an item needs a title (MP-3), a withdrawn value stays in the entity states (MP-4), an empty type is not
+part of the agreed differences and were questions: a position always has a time (MP-2), an item needs a title (MP-3), a withdrawn value stays in the entity states (MP-4), an empty type is not
 sent (MP-5), and texts are always texts (MP-6).
 
 ## Goals / Non-Goals
@@ -30,18 +30,12 @@ by their own request (D-MB-1, open).
 
 ## Decisions
 
-### D1. A Remote is told changed features with its next request
+### D1. A Remote is told changed features at once
 
-`entity-catalog` tells a changed definition at once. For most entities that is rare. For media players it is not: in Home Assistant 2026.12 the features of Cast,
-Spotify, DLNA, Denon and MusicCast players depend on the app, the input, or whether something is playing. A Spotify player without playback can only select its source. A Remote
-would lose the controls for volume and playback with every stop, and get them back with the next start.
-
-So the driver keeps the features it gave for a player, also over a standby, and takes the new ones when a Remote asks for the available entities, as today: when
-features have changed, the catalog reads the whole list again for that request. With two Remotes the other one gets the new definition at that moment, since the SDK has one
-definition for all. The attributes follow at once. The name and the device class of a player are told at once, as those of every entity. MP-1.
-
-- Alternative: at once. Rejected as the default, since it differs from today where a user sees it.
-- Alternative: every feature the player has ever had. Rejected: no Remote gets that today either.
+As every changed definition (`entity-catalog`, ADR 0003 item 7), so nothing is needed for it here. For media players it happens often: in Home Assistant 2026.12 the features of Cast,
+Spotify, Denon and MusicCast players depend on the app, the input, or whether something is playing. A Spotify player without playback can only select its source. A Remote
+then shows no controls for volume and playback, and has them again with the next start. Decided by the maintainers on 2026-12-24 (MP-1). Today a Remote gets the features of the moment in which it asks for
+the available entities, and one whose firmware does not know the message for a changed definition still does.
 
 ### D2. One handler for commands and media, for every player
 
@@ -51,7 +45,11 @@ that browses a player without the feature gets the error of Home Assistant, as t
 ### D3. Attributes
 
 The information on the media is cleared first, and then set where Home Assistant gives it. The other attributes are left out when they are missing (ADR 0003 item 6). A position and
-a duration are rounded to whole seconds. A text that Home Assistant gives as a number is taken as its digits; an entry of a list that is no text is left out.
+a duration are rounded to whole seconds.
+
+The documentation of Home Assistant defines the title, the artist, the source, the sound mode and the like as text, and both lists as lists of texts. Home Assistant does not check what an integration sets,
+so a number can come through. It is passed on as text, also as an entry of a list, and logged as a warning, since it is an error of the integration. The warning has the entity, the attribute and the kind
+of the value, not the value, and comes once for each entity and attribute, not with every change. MP-6.
 
 ### D4. The clock
 
@@ -88,7 +86,9 @@ up the events. The driver leaves out what a Remote cannot show before it counts 
 - [The connection ends while a Remote browses] → 500, as today. Not connected → 503.
 - [Home Assistant sends a list that cannot be read, such as an item without an identifier] → 500 (D-MB-7).
 - [An item with an identifier above 255 characters, for a Remote with firmware 2.15.0 or older] → The SDK leaves it out (D-MB-11).
-- [An item with an empty type] → The SDK leaves the type out. When a request to browse or a `play_media` then has none, the driver sends an empty one, as today. MP-5.
+- [An item with an empty type] → The SDK leaves the type out. When a request to browse, to search or a `play_media` then has none, the driver sends an empty one, as today. Without it Home Assistant
+  refuses the request. MP-5.
+- [A text that is a list, an object or a truth value] → Cleared, or left out of a list, with the same warning.
 - [Image addresses, identifiers and titles in a log] → Not logged: an image address has a token of Home Assistant.
 
 ## Migration Plan
@@ -101,20 +101,14 @@ need a Remote and a player.
 
 ## Open Questions
 
-Each has a default that this change follows. None blocks it.
+None. Answered by the maintainers on 2026-12-24:
 
-- **MP-1, features of a player that change with its state.** Default: a Remote gets them with its next request for the available entities, as today (D1). Alternative: at
-  once, as every other definition. This answers EC-4.
-- **MP-2, a position without a time.** Today a Remote gets the position with the time `null`. The SDK adds the time it got the position. Home Assistant gives both for every
-  player that sets the time; an integration can leave it out. Default: the SDK's way, there is no other.
-- **MP-3, a browsed item without a title.** Today a Remote gets an empty title. The SDK refuses such an answer with 500. Known so far only for the children of an item, where
-  a missing title (`null`) leaves the child out in both drivers. A child with an empty text as title is given today; the SDK leaves it out. Default: the browsed item gets its
-  identifier as title, or that of the entity at the top level, and a child with an empty title is left out like one without. Alternative: 500 for the browsed item, or a change of the SDK.
-- **MP-4, a player that is off.** The case of EB-1 with the most attributes: Home Assistant then gives no volume, source or sound mode. Today they are missing in the entity
-  states; with the SDK these have the last ones. Default: as EB-1.
-- **MP-5, an item with an empty type.** Some integrations give an empty `media_content_type`. Today a Remote gets the empty text and sends it back; the living spec asks for that.
-  The SDK leaves an empty type out. Home Assistant gets the same from the driver in both cases: an empty type when a Remote sends none. Not checked is that a Remote
-  plays an item without a type (task 5.3). Default: the SDK's way. Alternative: a change of the SDK.
-- **MP-6, values of another kind.** Home Assistant passes on what an integration sets, such as a title that is a number. Today a Remote gets the number, with the SDK its
-  digits as text (D3). In a list of sources or sound modes an entry that is no text is left out, today it is passed on. No such value was among the 40 players of the real Home Assistant
-  that was read for this plan. Default: this.
+- **MP-1, features of a player that change with its state**: at once, as every other definition (D1). This answers EC-4.
+- **MP-2, a position without a time**: the SDK adds the time it got the position. Today the time is `null`.
+- **MP-3, a browsed item without a title**: it gets its identifier as title, or that of the entity at the top level. Today the title is empty, and the SDK refuses such an answer with 500. A child with an empty
+  title is left out, like one without.
+- **MP-4, a player that is off**: as EB-1, the entity states have the last volume, source and sound mode.
+- **MP-5, an item with an empty type**: the SDK's way, as long as Home Assistant gets what it gets today. Checked in Home Assistant 2026.12.2: `media_player/browse_media` and `media_player/search_media`
+  take identifier and type only together, the service `play_media` needs both, and all three accept an empty type. The SDK gives the driver an empty type and a missing one as such, and the driver
+  sends an empty one for both. So the SDK needs no change. The tests of the released driver for this are taken over, and the whole way is tested: an item with an empty type is browsed, searched in and played.
+- **MP-6, a text that is a number**: passed on as text, with a warning (D3). Today a Remote gets the number.

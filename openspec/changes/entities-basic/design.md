@@ -110,10 +110,8 @@ Device checks (tasks, group 3) need a Remote.
 
 Each has a default that this change follows. None blocks it.
 
-- **EB-1, an attribute that Home Assistant no longer gives.** Agreed was `null` (ADR 0003, plan section 5.1). Default: left out, as today, since `null`
-  gives wrong values on a Remote (D2). The entity states then have old values next to the current ones, such as a colour next to a colour
-  temperature. Alternatives: a Remote reads `null` as "no value" for every entity type first, then the driver
-  withdraws the attribute; or the SDK gets a way to forget a value without sending `null`.
+- **EB-1, an attribute that Home Assistant no longer gives.** Answered on 2026-12-24: left out, as today (D2). A last value next to the state can even help, such as the brightness a light returns to when it is
+  switched on; the state counts more than the other attributes.
 - **EB-2, features and options of a climate device that follow its mode or its availability.** Example: `current_temperature` is offered while the thermostat gives a temperature (D-CM-7). Since a changed definition is now
   told at once, the feature goes when the thermostat becomes unavailable, and comes back later. Today that happens only if a Remote reads
   the available entities at such a moment. The same holds for the target temperature, its range and its step, if Home Assistant changes

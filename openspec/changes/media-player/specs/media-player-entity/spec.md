@@ -2,22 +2,30 @@
 
 ## ADDED Requirements
 
-### Requirement: Changed features are told with the next request
+### Requirement: A number instead of a text is passed on as text
 
-When the features of a media player change in Home Assistant, the driver SHALL keep the features it gave before until a Remote asks for the available entities. The answer SHALL have
-the new features, and the other Remotes that are awake SHALL then get the new definition. The changed attributes SHALL be reported at once.
+When Home Assistant gives a number for an attribute of a media player that is a text, or as an entry of its list of sources or sound modes, the media player SHALL have it as text. The driver SHALL log a warning
+with the entity and the attribute, once for each of them while it runs, and SHALL NOT log the value.
+
+#### Scenario: Title that is a number
+
+- **WHEN** Home Assistant reports `media_player.living_room` with the `media_title` 1984 as a number
+- **THEN** the media player has the title "1984", and the log has one warning
+
+#### Scenario: Source that is a number
+
+- **WHEN** Home Assistant gives `media_player.living_room` the `source_list` with "TV" and the number 1
+- **THEN** the media player has the sources "TV" and "1"
+
+### Requirement: Changed features are told at once
+
+When the features of a media player change in Home Assistant, the driver SHALL send its new definition to each awake Remote as `entity-catalog` defines, together with the change of its attributes.
 
 #### Scenario: Playback stops
 
 - **GIVEN** a Remote got `media_player.living_room` with the features `play_pause` and `volume`
 - **WHEN** playback stops, and the player then supports only `select_source` in Home Assistant
-- **THEN** the Remote gets the new state, and no new definition
-
-#### Scenario: Request after the change
-
-- **GIVEN** the features of `media_player.living_room` have changed in Home Assistant
-- **WHEN** a Remote asks for the available entities
-- **THEN** the answer has the new features
+- **THEN** the Remote gets the new state, and the definition with the new features
 
 ## MODIFIED Requirements
 
