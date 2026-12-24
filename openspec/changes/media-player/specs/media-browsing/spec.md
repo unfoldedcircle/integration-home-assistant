@@ -22,6 +22,16 @@ get 500.
 - **WHEN** Home Assistant answers a browse request with a child that has no `media_content_id`
 - **THEN** the Remote gets 500
 
+### Requirement: A number instead of a text of an item is passed on as text
+
+When Home Assistant gives a number as `title`, `media_class`, `media_content_type` or `media_content_id` of an item, the media item SHALL have it as text, and the other items SHALL be given. The driver SHALL log a warning
+with the entity and the member, once for each of them while it runs, and SHALL NOT log the value.
+
+#### Scenario: Album whose title is a number
+
+- **WHEN** Home Assistant returns an album with the `title` 1984 and the `media_content_id` 42, both as numbers
+- **THEN** the media item has the title "1984" and the media identifier "42", and the log has a warning for each of the two
+
 ## MODIFIED Requirements
 
 ### Requirement: Media class and type are taken over as Home Assistant names them

@@ -370,3 +370,132 @@ async fn the_commands_of_a_remote() {
     ];
     check("remote", "remote.office_tv", "on", json!({}), cases).await;
 }
+
+#[tokio::test]
+async fn the_commands_of_a_media_player() {
+    let plain = |cmd, service| (cmd, json!({}), Ok((service, NONE)));
+    let play = |params: Value, data: Value| ("play_media", params, Ok(("play_media", data)));
+    let volume = |params: Value| ("volume", params, Err(400));
+    let mut cases = vec![
+        plain("on", "turn_on"),
+        plain("off", "turn_off"),
+        plain("toggle", "toggle"),
+        plain("play_pause", "media_play_pause"),
+        plain("stop", "media_stop"),
+        plain("previous", "media_previous_track"),
+        plain("next", "media_next_track"),
+        plain("clear_playlist", "clear_playlist"),
+        plain("volume_up", "volume_up"),
+        plain("volume_down", "volume_down"),
+        (
+            "mute",
+            json!({}),
+            Ok(("volume_mute", json!({"is_volume_muted": true}))),
+        ),
+        (
+            "unmute",
+            json!({}),
+            Ok(("volume_mute", json!({"is_volume_muted": false}))),
+        ),
+        (
+            "seek",
+            json!({"media_position": 90}),
+            Ok(("media_seek", json!({"seek_position": 90}))),
+        ),
+        ("seek", json!({}), Err(400)),
+        ("seek", json!({"media_position": -1}), Err(400)),
+        ("seek", json!({"media_position": "90"}), Err(400)),
+        volume(json!({})),
+        volume(json!({"volume": -1})),
+        volume(json!({"volume": 101})),
+        volume(json!({"volume": 0.5})),
+        volume(json!({"volume": true})),
+        ("shuffle", json!({}), Err(400)),
+        ("shuffle", json!({"shuffle": "on"}), Err(400)),
+        ("repeat", json!({}), Err(400)),
+        ("repeat", json!({"repeat": "SOME"}), Err(400)),
+        (
+            "select_source",
+            json!({"source": "HDMI 1"}),
+            Ok(("select_source", json!({"source": "HDMI 1"}))),
+        ),
+        ("select_source", json!({}), Err(400)),
+        (
+            "select_sound_mode",
+            json!({"mode": "Stereo"}),
+            Ok(("select_sound_mode", json!({"sound_mode": "Stereo"}))),
+        ),
+        (
+            "select_sound_mode",
+            json!({"sound_mode": "Stereo"}),
+            Err(400),
+        ),
+        play(
+            json!({"media_id": "42", "media_type": "album"}),
+            json!({"media_content_id": "42", "media_content_type": "album"}),
+        ),
+        play(
+            json!({"media_id": "42", "media_type": "album", "play_media_action": "PLAY_NEXT"}),
+            json!({"media_content_id": "42", "media_content_type": "album"}),
+        ),
+        ("play_media", json!({}), Err(400)),
+        ("play_media", json!({"media_type": "album"}), Err(400)),
+    ];
+    for (volume, level) in [(0, 0.0), (1, 0.01), (50, 0.5), (100, 1.0)] {
+        let data = json!({"volume_level": level});
+        cases.push((
+            "volume",
+            json!({"volume": volume}),
+            Ok(("volume_set", data)),
+        ));
+    }
+    for shuffle in [true, false] {
+        let data = json!({"shuffle": shuffle});
+        cases.push(("shuffle", data.clone(), Ok(("shuffle_set", data))));
+    }
+    for (mode, service_mode) in [("OFF", "off"), ("ALL", "all"), ("ONE", "one")] {
+        let data = json!({"repeat": service_mode});
+        cases.push(("repeat", json!({"repeat": mode}), Ok(("repeat_set", data))));
+    }
+    for (action, enqueue) in [
+        ("PLAY_NOW", "play"),
+        ("PLAY_NEXT", "next"),
+        ("ADD_TO_QUEUE", "add"),
+        ("replace", "replace"),
+        ("other", "play"),
+    ] {
+        cases.push(play(
+            json!({"media_id": "42", "media_type": "album", "action": action}),
+            json!({"media_content_id": "42", "media_content_type": "album", "enqueue": enqueue}),
+        ));
+    }
+    // Home Assistant refuses a call without the type.
+    for params in [
+        json!({"media_id": "42"}),
+        json!({"media_id": "42", "media_type": null}),
+        json!({"media_id": "42", "media_type": ""}),
+    ] {
+        cases.push(play(
+            params,
+            json!({"media_content_id": "42", "media_content_type": ""}),
+        ));
+    }
+    for other in [
+        "fast_forward",
+        "rewind",
+        "mute_toggle",
+        "stop_send",
+        "cursor_up",
+        "digit_1",
+        "home",
+        "channel_up",
+        "function_red",
+        "record",
+        "settings",
+        "dance",
+    ] {
+        cases.push((other, json!({}), Err(501)));
+    }
+    let id = "media_player.living_room";
+    check("media_player", id, "playing", json!({}), cases).await;
+}

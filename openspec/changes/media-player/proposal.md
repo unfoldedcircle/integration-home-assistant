@@ -21,7 +21,7 @@ None.
 
 ### Modified Capabilities
 
-- `media-player-entity`, `media-browsing`: the differences above, and those answered with the questions MP-1 to MP-6 in the design.
+- `media-player-entity`, `media-browsing`: the differences above, and those answered with the questions MP-1 to MP-11 in the design.
 
 ## Impact
 
