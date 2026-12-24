@@ -130,11 +130,11 @@ which has the reasons: the SDK does not change here. Each row becomes a delta of
 | Entity | With the SDK | Driver of today | Change |
 |---|---|---|---|
 | All | An unknown command is answered with 501 | 400 | M7a to M7d |
-| All | An attribute that Home Assistant no longer gives is `null` | The attribute is left out | M7a, M7d |
+| All | The entity states, and the changes after a standby, hold the last value of an attribute that Home Assistant no longer gives. Any other change leaves it out, as today; `null` was agreed first, see question EB-1 | The attribute is left out of both | M7a, M7d |
 | Button | Lists the feature `press` | Lists no feature; the Integration API says that every button has it | M6 |
 | Climate | The limits of the temperature only as a pair, a step of at least 0.1 | Each on its own, any step. Home Assistant always gives both limits | M7a |
 | Select | `cycle` is sent as `true` when the command has none | Not sent; `true` is the default of Home Assistant | M7a |
-| Sensor, number | A whole number is written `21.0` | `21`, the same JSON number. The display is checked on a Remote | M7b |
+| Climate, sensor, number | A whole number is written `21.0` | `21`, the same JSON number. The display is checked on a Remote | M7a, M7b |
 | Remote | `num_repeats` 1 and `hold_secs` 0 are sent when the command has none | Not sent; they are the defaults of Home Assistant | M7c |
 | Remote | `repeat` 0 is sent as 1; `repeat` is at most 100, `delay` and `hold` at most 10 seconds | Sent unchanged | M7c |
 | Remote | A sequence without entries is refused | Sent as an empty list | M7c |
