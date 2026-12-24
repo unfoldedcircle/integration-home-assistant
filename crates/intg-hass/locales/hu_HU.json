@@ -1,0 +1,54 @@
+{
+  "setup": {
+    "title": "Home Assistant beállításai",
+    "info": {
+      "label": "Home Assistant szerver",
+      "note": "Az illesztőprogramnak WebSocket API-hozzáférésre van szüksége a Home Assistanttal való kommunikációhoz.\nA hosszú élettartamú hozzáférési token létrehozásáról a [Home Assistant dokumentációjában](https://www.home-assistant.io/docs/authentication/) talál további információt.\n\nAz integráció beállításához szükség van a hozzáférési tokenre. Az integráció újrakonfigurálásakor a token elhagyható, ilyenkor a korábban beállított token lesz használva.",
+      "provided": "A konfigurációt az Unfolded Circle for Home Assistant komponens biztosította. Kattintson a _Tovább_ gombra a Home Assistanthoz való csatlakozáshoz és az elérhető entitások lekéréséhez."
+    },
+    "url": {
+      "label": "WebSocket API URL",
+      "provided": "Beállított Home Assistant WebSocket API URL:"
+    },
+    "token": {
+      "first": "Hosszú élettartamú hozzáférési token - nincs beállítva!",
+      "keep": "Hosszú élettartamú hozzáférési token (üres: a régi)"
+    },
+    "save_anyway": "Mentés Home Assistant-kapcsolat nélkül",
+    "expert": {
+      "title": "Szakértői beállítások",
+      "connection_timeout": "TCP-kapcsolat időkorlátja másodpercben",
+      "request_timeout": "Kérés időkorlátja másodpercben",
+      "max_frame_size": "WebSocket-keret max. mérete (kilobájt)",
+      "reconnect_first": "Kezdeti újracsatlakozási késleltetés (ms)",
+      "reconnect_longest": "Max. újracsatlakozási késleltetés (ms)",
+      "reconnect_factor": "Újracsatlakozási késleltetés növelési tényezője",
+      "heartbeat_interval": "Heartbeat időköze másodpercben (0 = kikapcsolva)",
+      "heartbeat_timeout": "Heartbeat időkorlátja másodpercben",
+      "ping_frames": "WebSocket ping keretek használata heartbeathez",
+      "disable_cert_validation": "Tanúsítvány-ellenőrzés kikapcsolása"
+    },
+    "unit": {
+      "seconds": "mp",
+      "kilobytes": "KB",
+      "milliseconds": "ms"
+    },
+    "error": {
+      "address_missing": "Adja meg a Home Assistant címét.",
+      "address_invalid": "Ez nem érvényes cím. Példa: ws://homeassistant.local:8123/api/websocket",
+      "address_scheme": "A címnek ws://, wss://, http:// vagy https:// előtaggal kell kezdődnie.",
+      "token_missing": "Adjon meg egy hozzáférési tokent.",
+      "token_rejected": "A Home Assistant nem fogadja el a hozzáférési tokent.",
+      "no_answer": "Nem érkezett válasz innen: {address}. Ellenőrizze a címet, és hogy fut-e a Home Assistant.",
+      "unreachable": "Nem érhető el: {address}. Ellenőrizze a címet, és hogy fut-e a Home Assistant.",
+      "tls": "Nincs biztonságos kapcsolat ({address}): a tanúsítvány nem megbízható, vagy a szerver nem használ TLS-t. A tanúsítvány-ellenőrzés a telepítés „bővített beállítások” részében kapcsolható ki.",
+      "no_api": "{address} válaszol, de nem a Home Assistant WebSocket API-jaként. Példa egy címre: ws://homeassistant.local:8123/api/websocket",
+      "failed": "A kapcsolódás sikertelen: {address}. Az ok az integráció naplójában található.",
+      "not_stored": "A beállításokat nem sikerült menteni.",
+      "number": "Adjon meg egy számot {min} és {max} között.",
+      "number_or_zero": "Adjon meg 0-t vagy egy számot {min} és {max} között.",
+      "heartbeat_order": "A heartbeat időkorlátjának hosszabbnak kell lennie az időközénél.",
+      "reconnect_order": "A max. újracsatlakozási késleltetés nem lehet rövidebb a kezdetinél."
+    }
+  }
+}

@@ -7,6 +7,7 @@
 //! stored, the environment. The address and the access token can also be provided by the Remote,
 //! in two files, which come before all of these: see [`SettingsStore::access`].
 
+pub mod limits;
 mod stored;
 
 use std::fmt;
@@ -18,6 +19,10 @@ use tracing::{error, info, warn};
 use ucr_integration::config::{ConfigError, ConfigStore};
 use url::Url;
 
+use limits::{
+    CONNECTION_TIMEOUT, HEARTBEAT_INTERVAL, HEARTBEAT_TIMEOUT, MAX_FRAME_SIZE_KB, RECONNECT_FACTOR,
+    RECONNECT_FIRST_MS, RECONNECT_LONGEST_MS, REQUEST_TIMEOUT,
+};
 use stored::{Hass, StoredFile, lenient};
 
 /// The address without any other source.
@@ -94,7 +99,7 @@ pub struct Heartbeat {
     /// With WebSocket ping frames instead of messages of Home Assistant.
     #[serde(deserialize_with = "lenient::boolean")]
     pub ping_frames: bool,
-    /// The time between two heartbeats in seconds.
+    /// The time between two heartbeats in seconds. 0 turns the heartbeat off.
     #[serde(deserialize_with = "lenient::integer")]
     pub interval_sec: u64,
     /// How long Home Assistant may be silent, in seconds.
@@ -137,9 +142,25 @@ impl Default for Heartbeat {
     }
 }
 
+/// Takes the highest value a user can enter instead of a higher one.
+fn cap<T: PartialOrd + Copy + fmt::Display>(name: &str, value: &mut T, limit: T) {
+    if *value > limit {
+        warn!(%value, %limit, "the stored setting {name} is too high: the limit is used");
+        *value = limit;
+    }
+}
+
 impl ConnectionSettings {
-    /// Replaces what a connection cannot work with by the defaults.
+    /// Caps what is too high, and replaces what a connection cannot work with by the defaults.
     fn checked(mut self) -> Self {
+        let (timeout, limit) = (&mut self.connection_timeout, *CONNECTION_TIMEOUT.end());
+        cap("connection_timeout", timeout, limit);
+        let (timeout, limit) = (&mut self.request_timeout, *REQUEST_TIMEOUT.end());
+        cap("request_timeout", timeout, limit);
+        let (size, limit) = (&mut self.max_frame_size_kb, *MAX_FRAME_SIZE_KB.end());
+        cap("max_frame_size_kb", size, limit);
+        self.reconnect.cap();
+        self.heartbeat.cap();
         let reconnect = &mut self.reconnect;
         let grows = reconnect.backoff_factor.is_finite() && reconnect.backoff_factor >= 1.0;
         if !grows || reconnect.duration_ms < 100 || reconnect.duration_max_ms < 1000 {
@@ -151,11 +172,36 @@ impl ConnectionSettings {
             reconnect.attempts = 0;
         }
         let heartbeat = &mut self.heartbeat;
-        if heartbeat.interval_sec < 5 || heartbeat.timeout_sec <= heartbeat.interval_sec {
+        let too_short = heartbeat.interval_sec < *HEARTBEAT_INTERVAL.start()
+            || heartbeat.timeout_sec <= heartbeat.interval_sec;
+        if heartbeat.interval_sec != 0 && too_short {
             warn!("the heartbeat settings are not valid: the defaults are used");
             *heartbeat = Heartbeat::default();
         }
         self
+    }
+}
+
+impl Reconnect {
+    fn cap(&mut self) {
+        let (first, limit) = (&mut self.duration_ms, *RECONNECT_FIRST_MS.end());
+        cap("reconnect.duration_ms", first, limit);
+        let (longest, limit) = (&mut self.duration_max_ms, *RECONNECT_LONGEST_MS.end());
+        cap("reconnect.duration_max_ms", longest, limit);
+        let (factor, limit) = (&mut self.backoff_factor, *RECONNECT_FACTOR.end());
+        // Infinity is no factor, and no high one.
+        if factor.is_finite() {
+            cap("reconnect.backoff_factor", factor, limit);
+        }
+    }
+}
+
+impl Heartbeat {
+    fn cap(&mut self) {
+        let (interval, limit) = (&mut self.interval_sec, *HEARTBEAT_INTERVAL.end());
+        cap("heartbeat.interval_sec", interval, limit);
+        let (timeout, limit) = (&mut self.timeout_sec, *HEARTBEAT_TIMEOUT.end());
+        cap("heartbeat.timeout_sec", timeout, limit);
     }
 }
 
@@ -367,6 +413,17 @@ impl SettingsStore {
                 .provided(TOKEN_FILE)
                 .unwrap_or_else(|| settings.token.clone()),
         }
+    }
+
+    /// Whether the Remote provides both the address and the token at this moment, so that there is
+    /// nothing to ask a user for.
+    #[must_use]
+    pub fn is_provided(&self) -> bool {
+        let address = self.provided(&format!("{TOKEN_FILE}-URL"));
+        let address = address.and_then(|address| Url::parse(&address).ok());
+        let token = self.provided(TOKEN_FILE);
+        address.is_some_and(|address| address.has_host())
+            && token.is_some_and(|token| !token.is_empty())
     }
 
     /// The content of a file of the Remote.

@@ -13,7 +13,7 @@ The driver on the SDK reads the settings of the released driver and connects wit
 - **An entered value out of range is shown as an error** instead of being ignored, and a stored value above the range is capped (D-DS-5).
 - **A heartbeat interval of 0 turns the heartbeat off** for good, not only until the next start.
 - **A configured driver stays configured** however a setup ends (D-DS-8, D-DS-9), and a setup ends with the connection of its Remote (D-DS-10).
-- **Texts in the 15 languages of the SDK's setup pages**, from catalogs (D-DS-7). A Remote gets them in its language only.
+- **Texts in the 15 languages of the SDK's setup pages**, from catalogs (D-DS-7). A Remote gets them in its language and in English.
 - With this change the driver can be used. The changelog gets its entries for everything since M4.
 
 ## Capabilities

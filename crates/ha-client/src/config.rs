@@ -35,6 +35,10 @@ pub struct Config {
     pub subscribed_entities: Vec<String>,
     /// The version of the driver, for the Unfolded Circle component of Home Assistant.
     pub driver_version: String,
+    /// Whether to do nothing but log in, to find out whether the address and the token work. The
+    /// connection is never [ready](crate::Event::Ready), and the Unfolded Circle component of Home
+    /// Assistant does not hear of it: it would take it for the connection of the Remote.
+    pub login_only: bool,
     /// Whether to log every received text message, at the level debug.
     pub trace_incoming: bool,
     /// Whether to log every sent message with its content, at the level debug: the text, but the
@@ -136,6 +140,7 @@ pub(crate) mod tests {
             remote_name: "remote-kitchen".to_owned(),
             subscribed_entities: vec!["light.kitchen".to_owned()],
             driver_version: "1.2.3".to_owned(),
+            login_only: false,
             trace_incoming: false,
             trace_outgoing: false,
         }

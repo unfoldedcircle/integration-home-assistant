@@ -154,7 +154,7 @@ fn a_file_written_by_hand_is_read_as_by_the_released_driver() {
     let content = with(&json!({
         "connection_timeout": "10",
         "request_timeout": 7.6,
-        // More than 32 bits: the setup of the released driver takes it.
+        // More than 32 bits: the setup of the released driver takes it. It is capped.
         "max_frame_size_kb": 99_999_999_999_u64,
         "disable_cert_validation": "Yes",
         "disconnect_in_standby": 0,
@@ -165,7 +165,7 @@ fn a_file_written_by_hand_is_read_as_by_the_released_driver() {
     let connection = TestDir::new().load(content).connection;
     assert_eq!(connection.connection_timeout, 10);
     assert_eq!(connection.request_timeout, 8);
-    assert_eq!(connection.max_frame_size_kb, 99_999_999_999);
+    assert_eq!(connection.max_frame_size_kb, 16384);
     assert!(connection.disable_cert_validation);
     assert!(!connection.disconnect_in_standby);
     assert_eq!(connection.reconnect.attempts, 0);
@@ -238,10 +238,53 @@ fn settings_out_of_range_are_replaced_as_a_group() {
         let content = with(&json!({ "heartbeat": members }));
         TestDir::new().load(content).connection.heartbeat
     };
-    for (interval, timeout) in [(4, 40), (30, 30), (30, 4), (0, 0)] {
+    for (interval, timeout) in [(1, 40), (4, 40), (30, 30), (30, 4), (5, 0)] {
         assert_eq!(heartbeat(interval, timeout), Heartbeat::default());
     }
     assert_eq!(heartbeat(5, 6).interval_sec, 5);
+    // Off, whatever the timeout is.
+    for timeout in [0, 4, 40] {
+        let off = Heartbeat {
+            ping_frames: true,
+            interval_sec: 0,
+            timeout_sec: timeout,
+        };
+        assert_eq!(heartbeat(0, timeout), off);
+    }
+}
+
+#[test]
+fn a_setting_above_the_limit_of_the_setup_is_capped_and_the_file_is_not_changed() {
+    let content = with(&json!({
+        "connection_timeout": 31, "request_timeout": 255, "max_frame_size_kb": 1_000_000,
+        "reconnect": {"duration_ms": 600_001, "duration_max_ms": 9_000_000, "backoff_factor": 10.5},
+        "heartbeat": {"interval_sec": 100, "timeout_sec": 1000},
+    }));
+    let directory = TestDir::new();
+    let connection = directory.load(&content).connection;
+    assert_eq!(connection.connection_timeout, 30);
+    assert_eq!(connection.request_timeout, 30);
+    assert_eq!(connection.max_frame_size_kb, 16384);
+    let reconnect = &connection.reconnect;
+    let delays = (reconnect.duration_ms, reconnect.duration_max_ms);
+    assert_eq!(delays, (600_000, 600_000));
+    assert!((reconnect.backoff_factor - 10.0).abs() < f32::EPSILON);
+    let heartbeat = &connection.heartbeat;
+    assert_eq!((heartbeat.interval_sec, heartbeat.timeout_sec), (60, 300));
+    let stored = directory.stored();
+    assert_eq!(
+        stored,
+        serde_json::from_str::<Value>(&content).expect("JSON")
+    );
+
+    // Up to the limit nothing changes.
+    let content = with(&json!({
+        "connection_timeout": 30, "max_frame_size_kb": 16384, "reconnect": {"backoff_factor": 10},
+        "heartbeat": {"interval_sec": 60, "timeout_sec": 300},
+    }));
+    let kept = TestDir::new().load(content).connection;
+    assert_eq!(kept.heartbeat, connection.heartbeat);
+    assert_eq!(kept.max_frame_size_kb, 16384);
 }
 
 #[test]

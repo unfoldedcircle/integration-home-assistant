@@ -40,7 +40,8 @@ The checkbox comes with every kind of failure, also with a rejected token, so th
 
 ### D2. The check is a connection of its own
 
-`ha_client::connect` with the entered settings, until it is usable, is rejected or ends, at most 15 seconds in all. It is closed before the setup goes on. The supervisor and the connection in use are not touched by it.
+`ha_client::connect` with the entered settings, until the login is accepted or rejected or the connection ends, at most 15 seconds in all. It is closed before the setup goes on. It does nothing after the login (`Config::login_only`): the Unfolded Circle component would
+take a second connection with the name of the Remote for the one of the Remote. The supervisor and the connection in use are not touched by it.
 Every check makes one login. A wrong token is one failed login at Home Assistant for each time the user continues.
 
 - Alternative: give the new settings to the supervisor and wait. Rejected: a wrong address would end a working connection, and make the entities unavailable.
@@ -64,10 +65,12 @@ After a check that succeeded the settings are stored, then given to the connecto
 ### D4. An empty token field keeps the token
 
 As today the field is always empty. When the page is shown again after an error, the token the user has entered before is kept in the flow, and the label says that an empty field keeps it.
+A token that Home Assistant has rejected is not kept: the empty field stands for the token from before the setup again. Otherwise a user who gives up on the new token would send the rejected one again, or store it with `save_anyway`. SF-10.
 
 ### D5. Limits
 
 One table with the limits of the fields, for the page, the input and the stored file. Two rules concern two fields: the heartbeat timeout is longer than the interval, and the longest reconnect delay is not shorter than the first.
+They hold for an answer that has one of the two fields. The released driver stores any two delays, and a user with such a file has to get past the address page.
 
 - **A stored value above its limit is capped** when it is read, with a warning in the log. The file is not changed by that. The checks of today for too small values follow, unchanged. SF-5.
 - **The heartbeat interval 0 means off**, for ping messages and ping frames. The timeout has no meaning then and is not compared. 0 is what the label says today, what the client of ADR 0005 takes as off, and needs no thirteenth field. The page
@@ -79,8 +82,8 @@ One table with the limits of the fields, for the page, the input and the stored 
 `pt_PT`, `sk_SK`, `sv_SE`. The texts of today in English, German and French are taken over. The introduction page stays in `driver.json`, which gets the other languages as well. A test checks that every document
 has every key with the same parameters.
 
-A setup page and its errors are sent in the language of the setup only, which the SDK knows (`SetupContext::language`), and in all languages when the Remote has named none. A language the driver does not have gets its other variant, such as `de_DE`
-for `de_AT`, or English. The Integration API asks for this from version 0.19.0 on. The SDK has to do it, for its own texts as well: its catalog gives a text in every language today. The introduction page is part of the metadata, which a Remote reads before
+A setup page and its errors are sent in the language of the setup, which the SDK knows (`SetupContext::language`), and in English, and in all languages when the Remote has named none. A language the driver does not have gets its other variant, such as `de_DE`
+for `de_AT`, or English. The Integration API asks for this from version 0.19.0 on. The SDK does it since `83204ad` ([#241](https://github.com/unfoldedcircle/integration-rust-sdk/issues/241)), and always adds English. The introduction page is part of the metadata, which a Remote reads before
 a setup, and keeps all languages. SF-8.
 
 ### Bounds
@@ -99,6 +102,7 @@ a setup, and keeps all languages. SF-8.
 - [The heartbeat is off and Home Assistant disappears without closing the connection] → The driver notices it only when it sends something and the system gives up. That is what the setting asks for; the warning in the log names it.
 - [A stored frame size above 16384 is capped, and Home Assistant sends a larger message] → The connection ends when that message comes, each time. The warning of the capping and the error name the limit.
 - [The Remote is gone or the user aborts during a check] → The connection of the check is dropped, nothing is stored.
+- [An abort, a lost Remote or the time limit while the driver waits for the new connection] → The settings are stored and in use by then, and stay. The time limit is reported as an error all the same.
 - [The settings cannot be stored] → The address page is shown again with that reason; the settings in effect stay (D-DS-4).
 - [The driver ends between storing and connecting] → The new settings are used at the next start.
 - [`UC_HASS_URL` or `UC_HASS_TOKEN` is set] → The entered settings are used until the driver restarts, as today (D-DC-6).
@@ -111,12 +115,27 @@ a setup, and keeps all languages. SF-8.
 
 Nothing is released by itself. The first pre-release can be built after this change. Rollback is a revert: the released driver reads the stored file (`driver-configuration`).
 
-Verification: tests with `SetupScript` for the pages, with the simulated Remote and `fake-ha` for the check, the change of the settings and the abort, also with TLS; the unit tests of the released driver for the address. The
+Verification: unit tests for the input of the pages; tests with the simulated Remote and `fake-ha` for the pages, the check, the change of the settings and the abort, also with TLS; the unit tests of the released driver for the address. The
 pages side by side with those of the released driver in English, German and French.
+
+## Results
+
+Checked on 2026-12-24:
+
+- **The pages of both drivers** side by side in English, German and French: a first setup, a reconfiguration, and connection data of the Remote, each with and without `expert`. The fields, their order, types, values, ranges and texts are the
+  same, except: the settings `disconnect_in_standby` and `reconnect.attempts` are gone; `heartbeat_timeout` begins at 6 and its label does not name 0 any more; the name of the component is corrected; the German and French texts that were missing
+  are there; and a link in the French text that was not shown as one is corrected. The field `save_anyway` comes only after a failed check.
+- **An entered address** is read by the rule of the released driver, with its unit tests.
+- **A stored value below the range** of its field is shown as the lowest value, since the page could not be sent with it: the timeout 0 of a heartbeat that is off.
+- **An independent review** found that stored reconnect delays that do not fit prevented every setup, and that a rejected token could replace the working one. Both are corrected, with tests.
+- **The log** of a setup with a rejected and an accepted token, at the level `trace` and with all message tracing, has neither of them.
+- **A real server**, Home Assistant with 555 offered entities: a rejected token, an address without the path of the API, an unknown host, and then the right address with the token of an earlier page. Each answer came after 0.1 seconds, with its reason
+  or the end of the setup, and the entities were there.
+- **Reviewed by nobody yet**: the texts in the 11 new languages, which a model has translated.
 
 ## Open Questions
 
-None that needs a decision. Two answers need a change of the SDK, and their tasks wait for it: SF-6 and SF-8.
+None that needs a decision. The SDK has what SF-6 and SF-8 need since `83204ad`.
 
 Answered by the maintainers on 2026-12-24:
 
@@ -125,8 +144,9 @@ Answered by the maintainers on 2026-12-24:
 - **SF-3, the connection during a setup**: it stays until new settings are stored. Today it is closed at the start of a setup.
 - **SF-4, a heartbeat of 0**: it has to be possible to turn the heartbeat off, as an expert setting that is on by default. With the interval 0, not with another checkbox (D5).
 - **SF-5, a stored value above the limits of the page**: it is capped (D5).
-- **SF-6, the time limit**: 300 seconds as today, and none with `UC_SETUP_TIMEOUT` 0, which the SDK has. An invalid value is logged as an error and the default is used. The SDK ends the driver at the start instead; to be changed there.
+- **SF-6, the time limit**: 300 seconds as today, and none with `UC_SETUP_TIMEOUT` 0, which the SDK has. An invalid value is logged as an error and the default is used. The SDK does it since `a98c31e` ([#240](https://github.com/unfoldedcircle/integration-rust-sdk/issues/240)).
 - **SF-7, a second Remote starts a setup while one runs**: 503 instead of 400, and the same Remote starts over.
 - **SF-8, the texts**: the 15 languages, the new ones translated by a model and to be reviewed. "Home Assistance UC component" is corrected to "Unfolded Circle for Home Assistant component". Only the language of the Remote is sent, or all if
-  it is not known (D6). The SDK has no way to do that yet.
+  it is not known (D6). The SDK sends English as well, which is fine.
 - **SF-9, new reconnect delays**: the SDK has it since `dc29673` ([#233](https://github.com/unfoldedcircle/integration-rust-sdk/issues/233), D3).
+- **SF-10, a token that Home Assistant has rejected**: it is not kept. An empty field means the token from before the setup (D4).

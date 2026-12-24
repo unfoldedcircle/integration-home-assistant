@@ -16,7 +16,18 @@
   "description": {
     "en": "Control Home Assistant entities with Remote Two/3.",
     "de": "Steuere Home Assistant Entitäten mit Remote Two/3.",
-    "fr": "Contrôler les entités de Home Assistant avec Remote Two/3."
+    "fr": "Contrôler les entités de Home Assistant avec Remote Two/3.",
+    "da": "Styr Home Assistant-enheder med Remote Two/3.",
+    "es": "Controla las entidades de Home Assistant con Remote Two/3.",
+    "fi": "Ohjaa Home Assistantin entiteettejä Remote Two/3:lla.",
+    "hu": "Vezérelje a Home Assistant entitásait a Remote Two/3 segítségével.",
+    "it": "Controlla le entità di Home Assistant con Remote Two/3.",
+    "nl": "Bedien Home Assistant-entiteiten met Remote Two/3.",
+    "no": "Styr Home Assistant-enheter med Remote Two/3.",
+    "pl": "Steruj encjami Home Assistant za pomocą Remote Two/3.",
+    "pt": "Controle as entidades do Home Assistant com o Remote Two/3.",
+    "sk": "Ovládajte entity Home Assistant pomocou Remote Two/3.",
+    "sv": "Styr Home Assistant-entiteter med Remote Two/3."
   },
   "developer": {
     "name": "Unfolded Circle ApS",
@@ -28,21 +39,55 @@
     "title": {
       "en": "Home Assistant settings",
       "de": "Home Assistant Konfiguration",
-      "fr": "Configuration Home Assistant"
+      "fr": "Configuration Home Assistant",
+      "da": "Home Assistant-indstillinger",
+      "es": "Ajustes de Home Assistant",
+      "fi": "Home Assistant -asetukset",
+      "hu": "Home Assistant beállításai",
+      "it": "Impostazioni di Home Assistant",
+      "nl": "Home Assistant-instellingen",
+      "no": "Innstillinger for Home Assistant",
+      "pl": "Ustawienia Home Assistant",
+      "pt": "Definições do Home Assistant",
+      "sk": "Nastavenia Home Assistant",
+      "sv": "Inställningar för Home Assistant"
     },
     "settings": [
       {
         "id": "info",
         "label": {
           "en": "Home Assistant Server",
-          "fr": "Serveur Home Assistant"
+          "de": "Home Assistant Server",
+          "fr": "Serveur Home Assistant",
+          "da": "Home Assistant-server",
+          "es": "Servidor de Home Assistant",
+          "fi": "Home Assistant -palvelin",
+          "hu": "Home Assistant szerver",
+          "it": "Server Home Assistant",
+          "nl": "Home Assistant-server",
+          "no": "Home Assistant-server",
+          "pl": "Serwer Home Assistant",
+          "pt": "Servidor Home Assistant",
+          "sk": "Server Home Assistant",
+          "sv": "Home Assistant-server"
         },
         "field": {
           "label": {
             "value": {
               "en": "The driver requires WebSocket API access to communicate with Home Assistant.\nSee [Home Assistant documentation](https://www.home-assistant.io/docs/authentication/) for more information on how to create a long lived access token.\n\nWhen using the [Unfolded Circle for Home Assistant component](https://github.com/JackJPowell/hass-unfoldedcircle), the connection parameters are automatically configured and you don't need to manually set an access token.\n\nThe _enhanced options_ below can be used to change expert connection parameters.\n\nPlease see our [support article](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) for requirements, features and restrictions.",
               "de": "Der Treiber benötigt WebSocket-API Zugriff, um mit Home Assistant zu kommunizieren.\nWeitere Informationen zur Erstellung eines langlebigen Zugriffstokens findest du in der [Home Assistant Dokumentation](https://www.home-assistant.io/docs/authentication/).\n\nWenn Du die [Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle) Komponente verwendest, werden die Verbindungsparameter automatisch konfiguriert, und Du musst kein Zugriffstoken manuell setzen.\n\nMit den _erweiterten Optionen_ können Experten-Verbindungsparameter geändert werden.\n\nBitte beachte unseren [Support-Artikel](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) zu Anforderungen, unterstützten Funktionen und Einschränkungen.",
-              "fr": "Le pilote nécessite l'accès à l'API WebSocket pour communiquer avec Home Assistant.\nVoir [Home Assistant documentation](https://www.home-assistant.io/docs/authentication/) pour plus d'informations sur la création d'un \"long lived access token\".\n\nLorsque vous utilisez le composant [Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle), les paramètres de connexion sont automatiquement configurés et vous n'avez pas besoin de définir manuellement un jeton d'accès.\n\nLes _options avancées_ ci-dessous peuvent être utilisées pour modifier les paramètres de connexion des experts.\n\nConsulte [l’article de support](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) pour connaître les exigences, les fonctionnalités prises en charge et les restrictions."
+              "fr": "Le pilote nécessite l'accès à l'API WebSocket pour communiquer avec Home Assistant.\nVoir [Home Assistant documentation](https://www.home-assistant.io/docs/authentication/) pour plus d'informations sur la création d'un \"long lived access token\".\n\nLorsque vous utilisez le composant [Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle), les paramètres de connexion sont automatiquement configurés et vous n'avez pas besoin de définir manuellement un jeton d'accès.\n\nLes _options avancées_ ci-dessous peuvent être utilisées pour modifier les paramètres de connexion des experts.\n\nConsulte [l’article de support](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) pour connaître les exigences, les fonctionnalités prises en charge et les restrictions.",
+              "da": "Driveren kræver adgang til WebSocket API for at kommunikere med Home Assistant.\nSe [Home Assistant-dokumentationen](https://www.home-assistant.io/docs/authentication/) for at få mere at vide om, hvordan du opretter et langtidsholdbart adgangstoken.\n\nNår du bruger [komponenten Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle), konfigureres forbindelsesparametrene automatisk, og du behøver ikke angive et adgangstoken manuelt.\n\nMed _avancerede indstillinger_ nedenfor kan du ændre forbindelsesparametre for eksperter.\n\nSe vores [supportartikel](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) om krav, funktioner og begrænsninger.",
+              "es": "El controlador necesita acceso a la API WebSocket para comunicarse con Home Assistant.\nConsulta la [documentación de Home Assistant](https://www.home-assistant.io/docs/authentication/) para obtener más información sobre cómo crear un token de acceso de larga duración.\n\nSi usas el [componente Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle), los parámetros de conexión se configuran automáticamente y no necesitas introducir un token de acceso manualmente.\n\nLas _opciones avanzadas_ de abajo permiten cambiar los parámetros de conexión para expertos.\n\nConsulta nuestro [artículo de soporte](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) para conocer los requisitos, las funciones y las limitaciones.",
+              "fi": "Ajuri tarvitsee WebSocket API -käyttöoikeuden voidakseen viestiä Home Assistantin kanssa.\nLisätietoja pitkäkestoisen käyttöoikeustunnuksen luomisesta on [Home Assistant -dokumentaatiossa](https://www.home-assistant.io/docs/authentication/).\n\nKun käytät [Unfolded Circle for Home Assistant -komponenttia](https://github.com/JackJPowell/hass-unfoldedcircle), yhteysparametrit määritetään automaattisesti eikä käyttöoikeustunnusta tarvitse asettaa käsin.\n\nAlla olevat _lisäasetukset_ sallivat asiantuntijoille tarkoitettujen yhteysparametrien muuttamisen.\n\nVaatimukset, ominaisuudet ja rajoitukset kerrotaan [tukiartikkelissamme](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380).",
+              "hu": "Az illesztőprogramnak WebSocket API-hozzáférésre van szüksége a Home Assistanttal való kommunikációhoz.\nA hosszú élettartamú hozzáférési token létrehozásáról a [Home Assistant dokumentációjában](https://www.home-assistant.io/docs/authentication/) talál további információt.\n\nAz [Unfolded Circle for Home Assistant komponens](https://github.com/JackJPowell/hass-unfoldedcircle) használatakor a kapcsolati paraméterek automatikusan beállnak, és nem kell kézzel hozzáférési tokent megadnia.\n\nAz alábbi _bővített beállítások_ segítségével a szakértői kapcsolati paraméterek módosíthatók.\n\nA követelményekről, funkciókról és korlátozásokról [támogatási cikkünkben](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) olvashat.",
+              "it": "Il driver richiede l'accesso all'API WebSocket per comunicare con Home Assistant.\nConsulta la [documentazione di Home Assistant](https://www.home-assistant.io/docs/authentication/) per saperne di più su come creare un token di accesso a lunga durata.\n\nSe usi il [componente Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle), i parametri di connessione vengono configurati automaticamente e non devi impostare manualmente un token di accesso.\n\nLe _opzioni avanzate_ qui sotto permettono di modificare i parametri di connessione per esperti.\n\nConsulta il nostro [articolo di supporto](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) per requisiti, funzioni e limitazioni.",
+              "nl": "De driver heeft toegang tot de WebSocket API nodig om met Home Assistant te communiceren.\nZie de [Home Assistant-documentatie](https://www.home-assistant.io/docs/authentication/) voor meer informatie over het aanmaken van een langlevend toegangstoken.\n\nAls je de [component Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle) gebruikt, worden de verbindingsparameters automatisch geconfigureerd en hoef je niet zelf een toegangstoken in te stellen.\n\nMet de _geavanceerde opties_ hieronder kun je verbindingsparameters voor experts aanpassen.\n\nZie ons [supportartikel](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) voor vereisten, functies en beperkingen.",
+              "no": "Driveren krever tilgang til WebSocket API for å kommunisere med Home Assistant.\nSe [Home Assistant-dokumentasjonen](https://www.home-assistant.io/docs/authentication/) for mer informasjon om hvordan du oppretter et langvarig tilgangstoken.\n\nNår du bruker [komponenten Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle), konfigureres tilkoblingsparameterne automatisk, og du trenger ikke å angi et tilgangstoken manuelt.\n\nMed _avanserte alternativer_ nedenfor kan du endre tilkoblingsparametere for eksperter.\n\nSe [støtteartikkelen vår](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) for krav, funksjoner og begrensninger.",
+              "pl": "Sterownik wymaga dostępu do WebSocket API, aby komunikować się z Home Assistant.\nWięcej informacji o tworzeniu długoterminowego tokenu dostępu znajdziesz w [dokumentacji Home Assistant](https://www.home-assistant.io/docs/authentication/).\n\nJeśli używasz [komponentu Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle), parametry połączenia są konfigurowane automatycznie i nie musisz ręcznie ustawiać tokenu dostępu.\n\nPoniższe _opcje zaawansowane_ pozwalają zmienić eksperckie parametry połączenia.\n\nWymagania, funkcje i ograniczenia opisuje nasz [artykuł pomocy](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380).",
+              "pt": "O controlador necessita de acesso à API WebSocket para comunicar com o Home Assistant.\nConsulte a [documentação do Home Assistant](https://www.home-assistant.io/docs/authentication/) para saber mais sobre como criar um token de acesso de longa duração.\n\nAo utilizar o [componente Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle), os parâmetros de ligação são configurados automaticamente e não precisa de definir manualmente um token de acesso.\n\nAs _opções avançadas_ abaixo permitem alterar os parâmetros de ligação para peritos.\n\nConsulte o nosso [artigo de suporte](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) sobre requisitos, funcionalidades e limitações.",
+              "sk": "Ovládač vyžaduje na komunikáciu s Home Assistant prístup k WebSocket API.\nViac informácií o vytvorení prístupového tokenu s dlhou životnosťou nájdete v [dokumentácii Home Assistant](https://www.home-assistant.io/docs/authentication/).\n\nPri použití [komponentu Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle) sa parametre pripojenia nakonfigurujú automaticky a prístupový token nemusíte zadávať ručne.\n\nNižšie uvedené _rozšírené možnosti_ slúžia na zmenu expertných parametrov pripojenia.\n\nPožiadavky, funkcie a obmedzenia nájdete v našom [článku podpory](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380).",
+              "sv": "Drivrutinen kräver åtkomst till WebSocket API för att kommunicera med Home Assistant.\nSe [Home Assistant-dokumentationen](https://www.home-assistant.io/docs/authentication/) för mer information om hur du skapar en långlivad åtkomsttoken.\n\nNär du använder [komponenten Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle) konfigureras anslutningsparametrarna automatiskt och du behöver inte ange en åtkomsttoken manuellt.\n\nMed _avancerade alternativ_ nedan kan du ändra anslutningsparametrar för experter.\n\nSe vår [supportartikel](https://support.unfoldedcircle.com/hc/en-us/articles/19479726340380) om krav, funktioner och begränsningar."
             }
           }
         }
@@ -52,7 +97,18 @@
         "label": {
           "en": "Configure enhanced options",
           "de": "Erweiterte Optionen konfigurieren",
-          "fr": "Configurer les options avancées"
+          "fr": "Configurer les options avancées",
+          "da": "Konfigurer avancerede indstillinger",
+          "es": "Configurar las opciones avanzadas",
+          "fi": "Määritä lisäasetukset",
+          "hu": "A bővített beállítások konfigurálása",
+          "it": "Configura le opzioni avanzate",
+          "nl": "Geavanceerde opties configureren",
+          "no": "Konfigurer avanserte alternativer",
+          "pl": "Skonfiguruj opcje zaawansowane",
+          "pt": "Configurar opções avançadas",
+          "sk": "Konfigurovať rozšírené možnosti",
+          "sv": "Konfigurera avancerade alternativ"
         },
         "field": {
           "checkbox": {

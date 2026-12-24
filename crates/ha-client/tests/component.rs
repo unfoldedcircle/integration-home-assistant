@@ -74,6 +74,25 @@ async fn component_messages_are_not_sent_without_the_component() {
 }
 
 #[tokio::test]
+async fn a_connection_that_only_logs_in_sends_nothing_else() {
+    let ha = FakeHa::builder().component().start().await;
+    let config = ha_client::Config {
+        login_only: true,
+        ..config(&ha)
+    };
+    let (client, mut events) = ha_client::connect(config).expect("a connection");
+    let first = next(&mut events).await;
+    assert!(matches!(first, Event::Authenticated { .. }), "{first:?}");
+    let more = tokio::time::timeout(std::time::Duration::from_millis(300), events.recv()).await;
+    assert!(more.is_err(), "{more:?}");
+    client.close();
+    client.closed().await;
+    let record = ha.record();
+    let is_message = |entry: &fake_ha::Entry| matches!(entry.activity, Activity::Message(_));
+    assert!(!record.iter().any(is_message), "{record:?}");
+}
+
+#[tokio::test]
 async fn subscribed_entities_are_sent_to_the_component() {
     let ha = FakeHa::builder().component().start().await;
     let (client, _events) = ready(config(&ha)).await;

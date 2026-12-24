@@ -1,0 +1,54 @@
+{
+  "setup": {
+    "title": "Innstillinger for Home Assistant",
+    "info": {
+      "label": "Home Assistant-server",
+      "note": "Driveren krever tilgang til WebSocket API for å kommunisere med Home Assistant.\nSe [Home Assistant-dokumentasjonen](https://www.home-assistant.io/docs/authentication/) for mer informasjon om hvordan du oppretter et langvarig tilgangstoken.\n\nTilgangstokenet kreves for å sette opp integrasjonen. Hvis integrasjonen konfigureres på nytt, kan tilgangstokenet utelates, og det tidligere konfigurerte tokenet brukes.",
+      "provided": "Konfigurasjonen er levert av komponenten Unfolded Circle for Home Assistant. Klikk på _Neste_ for å koble til Home Assistant og hente tilgjengelige enheter."
+    },
+    "url": {
+      "label": "URL til WebSocket API",
+      "provided": "Konfigurert URL til Home Assistant WebSocket API:"
+    },
+    "token": {
+      "first": "Langvarig tilgangstoken - ikke konfigurert ennå!",
+      "keep": "Langvarig tilgangstoken (tomt: gammelt token)"
+    },
+    "save_anyway": "Lagre uten tilkobling til Home Assistant",
+    "expert": {
+      "title": "Ekspertkonfigurasjon",
+      "connection_timeout": "Tidsavbrudd for TCP-tilkobling i sekunder",
+      "request_timeout": "Tidsavbrudd for forespørsler i sekunder",
+      "max_frame_size": "Maks. størrelse på WebSocket-rammer (kilobyte)",
+      "reconnect_first": "Første forsinkelse før gjentilkobling i ms",
+      "reconnect_longest": "Maks. forsinkelse før gjentilkobling i ms",
+      "reconnect_factor": "Økningsfaktor for gjentilkoblingsforsinkelsen",
+      "heartbeat_interval": "Heartbeat-intervall i sekunder (0 = av)",
+      "heartbeat_timeout": "Tidsavbrudd for heartbeat i sekunder",
+      "ping_frames": "Bruk WebSocket ping-rammer for heartbeat",
+      "disable_cert_validation": "Deaktiver sertifikatkontroll"
+    },
+    "unit": {
+      "seconds": "sek",
+      "kilobytes": "KB",
+      "milliseconds": "ms"
+    },
+    "error": {
+      "address_missing": "Skriv inn adressen til Home Assistant.",
+      "address_invalid": "Dette er ikke en gyldig adresse. Eksempel: ws://homeassistant.local:8123/api/websocket",
+      "address_scheme": "Adressen må begynne med ws://, wss://, http:// eller https://.",
+      "token_missing": "Skriv inn et tilgangstoken.",
+      "token_rejected": "Home Assistant godtar ikke tilgangstokenet.",
+      "no_answer": "Ingen svar fra {address}. Kontroller adressen og at Home Assistant kjører.",
+      "unreachable": "{address} kan ikke nås. Kontroller adressen og at Home Assistant kjører.",
+      "tls": "Ingen sikker forbindelse til {address}: Sertifikatet er ikke klarert, eller serveren bruker ikke TLS. Sertifikatkontrollen kan deaktiveres under avanserte alternativer i oppsettet.",
+      "no_api": "{address} svarer, men ikke som WebSocket API-et til Home Assistant. Eksempel på en adresse: ws://homeassistant.local:8123/api/websocket",
+      "failed": "Tilkoblingen til {address} mislyktes. Årsaken står i loggen til integrasjonen.",
+      "not_stored": "Innstillingene kunne ikke lagres.",
+      "number": "Skriv inn et tall fra {min} til {max}.",
+      "number_or_zero": "Skriv inn 0 eller et tall fra {min} til {max}.",
+      "heartbeat_order": "Tidsavbruddet for heartbeat må være lengre enn heartbeat-intervallet.",
+      "reconnect_order": "Maks. gjentilkoblingsforsinkelse kan ikke være kortere enn den første."
+    }
+  }
+}

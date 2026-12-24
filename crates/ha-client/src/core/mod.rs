@@ -173,6 +173,7 @@ pub enum Output {
 #[derive(Debug)]
 pub struct Machine {
     token: AccessToken,
+    login_only: bool,
     link: Link,
     session: Session,
     outbox: Outbox,
@@ -188,6 +189,7 @@ impl Machine {
     pub fn new(config: &Config) -> Self {
         Self {
             token: config.token.clone(),
+            login_only: config.login_only,
             link: Link::new(config.heartbeat),
             session: Session::new(),
             outbox: Outbox::new(),
@@ -293,8 +295,10 @@ impl Machine {
                 if reached == Some(Phase::Authenticated) {
                     info!("Authenticated with Home Assistant {ha_version}");
                     // Before the owner hears of it and sends its own requests.
-                    let messages = self.component.start(&mut self.session, now);
-                    self.send_own(messages, now, out);
+                    if !self.login_only {
+                        let messages = self.component.start(&mut self.session, now);
+                        self.send_own(messages, now, out);
+                    }
                     out.push(Output::Emit(Event::Authenticated { ha_version }));
                 }
             }

@@ -1,0 +1,54 @@
+{
+  "setup": {
+    "title": "Home Assistant-instellingen",
+    "info": {
+      "label": "Home Assistant-server",
+      "note": "De driver heeft toegang tot de WebSocket API nodig om met Home Assistant te communiceren.\nZie de [Home Assistant-documentatie](https://www.home-assistant.io/docs/authentication/) voor meer informatie over het aanmaken van een langlevend toegangstoken.\n\nHet toegangstoken is nodig om de integratie in te stellen. Als je de integratie opnieuw configureert, kun je het toegangstoken weglaten en wordt het eerder ingestelde token gebruikt.",
+      "provided": "De configuratie is aangeleverd door de component Unfolded Circle for Home Assistant. Klik op _Volgende_ om verbinding te maken met Home Assistant en de beschikbare entiteiten op te halen."
+    },
+    "url": {
+      "label": "URL van de WebSocket API",
+      "provided": "Ingestelde URL van de Home Assistant WebSocket API:"
+    },
+    "token": {
+      "first": "Langlevend toegangstoken - nog niet ingesteld!",
+      "keep": "Langlevend toegangstoken (leeg: oud token)"
+    },
+    "save_anyway": "Opslaan zonder verbinding met Home Assistant",
+    "expert": {
+      "title": "Expertconfiguratie",
+      "connection_timeout": "Time-out voor TCP-verbinding in seconden",
+      "request_timeout": "Time-out voor verzoeken in seconden",
+      "max_frame_size": "Max. WebSocket-framegrootte (kilobyte)",
+      "reconnect_first": "Eerste vertraging voor herverbinden in ms",
+      "reconnect_longest": "Max. vertraging voor herverbinden in ms",
+      "reconnect_factor": "Groeifactor van de herverbindingsvertraging",
+      "heartbeat_interval": "Heartbeat-interval in seconden (0 = uit)",
+      "heartbeat_timeout": "Heartbeat-time-out in seconden",
+      "ping_frames": "WebSocket-pingframes gebruiken voor heartbeat",
+      "disable_cert_validation": "Certificaatcontrole uitschakelen"
+    },
+    "unit": {
+      "seconds": "sec",
+      "kilobytes": "KB",
+      "milliseconds": "ms"
+    },
+    "error": {
+      "address_missing": "Voer het adres van Home Assistant in.",
+      "address_invalid": "Dit is geen geldig adres. Voorbeeld: ws://homeassistant.local:8123/api/websocket",
+      "address_scheme": "Het adres moet beginnen met ws://, wss://, http:// of https://.",
+      "token_missing": "Voer een toegangstoken in.",
+      "token_rejected": "Home Assistant accepteert het toegangstoken niet.",
+      "no_answer": "Geen antwoord van {address}. Controleer het adres en of Home Assistant actief is.",
+      "unreachable": "{address} is niet bereikbaar. Controleer het adres en of Home Assistant actief is.",
+      "tls": "Geen beveiligde verbinding met {address}: het certificaat wordt niet vertrouwd of de server gebruikt geen TLS. De certificaatcontrole kan worden uitgeschakeld in de geavanceerde opties van de configuratie.",
+      "no_api": "{address} antwoordt, maar niet als de WebSocket API van Home Assistant. Voorbeeld van een adres: ws://homeassistant.local:8123/api/websocket",
+      "failed": "De verbinding met {address} is mislukt. De reden staat in het logboek van de integratie.",
+      "not_stored": "De instellingen konden niet worden opgeslagen.",
+      "number": "Voer een getal van {min} tot {max} in.",
+      "number_or_zero": "Voer 0 of een getal van {min} tot {max} in.",
+      "heartbeat_order": "De heartbeat-time-out moet langer zijn dan het heartbeat-interval.",
+      "reconnect_order": "De max. herverbindingsvertraging mag niet korter zijn dan de eerste."
+    }
+  }
+}
