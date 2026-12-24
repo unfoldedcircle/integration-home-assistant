@@ -9,6 +9,7 @@
 
 pub mod args;
 mod catalog;
+mod display;
 mod entities;
 pub mod home_assistant;
 pub mod settings;

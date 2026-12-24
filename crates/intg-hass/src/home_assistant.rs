@@ -19,6 +19,7 @@ use ucr_integration::{Error, IntegrationHandle, Remotes, Wanted};
 
 use crate::APP_VERSION;
 use crate::catalog::{Catalog, RemoteView};
+use crate::display::Display;
 use crate::entities::Commands;
 use crate::settings::{Access, Reconnect, Settings, SettingsStore};
 
@@ -152,6 +153,8 @@ struct Series {
     /// Knows whether no Remote needed the connection for a moment since the series began. That can
     /// happen between two attempts, when nothing of the driver runs.
     wanted: Wanted,
+    /// How the sensors are displayed, if it was read in this series.
+    display: Display,
 }
 
 impl Series {
@@ -193,6 +196,7 @@ impl Connector {
             access: self.store.access(&self.settings),
             attempts: 0,
             since: Instant::now(),
+            display: Display::default(),
         });
         let result = self.connection(&link, &mut series).await;
         if let Err(ConnectError::Unreachable(_)) = result {
@@ -203,15 +207,22 @@ impl Connector {
 
     /// One connection, from the attempt to its end.
     async fn connection(&self, link: &Link, series: &mut Series) -> Result<(), ConnectError> {
-        if !series.access.is_complete() {
+        let Series {
+            access,
+            attempts,
+            since,
+            display,
+            ..
+        } = series;
+        if !access.is_complete() {
             let missing = "a setup is needed: the address or the access token is missing";
             // Not tried again by itself, but when a Remote asks.
             return Err(ConnectError::Unauthorized(missing.to_owned()));
         }
-        series.attempts = series.attempts.saturating_add(1);
+        *attempts = attempts.saturating_add(1);
         let mut remotes = self.remotes.clone();
         let remote = self.remote(&remotes);
-        let config = config(&series.access, &self.settings, self.options, &remote);
+        let config = config(access, &self.settings, self.options, &remote);
         let (client, mut events) = ha_client::connect(config).map_err(|error| {
             error!(%error, "cannot connect to Home Assistant with these settings");
             ConnectError::Unreachable(error.to_string())
@@ -221,6 +232,7 @@ impl Connector {
             self.commands.clone(),
             client.clone(),
             remote.clone(),
+            display,
         );
         let (refresh, mut refreshes) = mpsc::channel(MAX_REFRESHES_WAITING);
         let current = Current(self);
@@ -243,24 +255,21 @@ impl Connector {
                 Some((what, done)) = refreshes.recv() => {
                     // A change of the Remotes before this request can still be waiting above.
                     catalog.remote_changed(self.remote(&remotes)).await?;
-                    catalog.refresh(what, done).await?;
+                    catalog.refresh(what, done);
                     continue;
                 }
-                () = catalog.overdue() => {
-                    catalog.read_overdue().await?;
+                step = catalog.step() => {
+                    catalog.go_on(step).await?;
                     continue;
                 }
             };
             match event {
                 Some(Event::Ready { component }) => {
-                    let Series {
-                        attempts, since, ..
-                    } = series;
                     info!(attempts, after = ?since.elapsed(), "connected to Home Assistant");
                     usable = true;
                     current.set(client.clone(), refresh.clone());
                     link.connected().await;
-                    catalog.start(component).await?;
+                    catalog.start(component);
                 }
                 Some(Event::Ended(EndReason::Unauthorized)) => {
                     return Err(ConnectError::Unauthorized(
@@ -268,19 +277,16 @@ impl Connector {
                     ));
                 }
                 Some(Event::Ended(reason)) if usable => {
-                    series.attempts = 0;
-                    series.since = Instant::now();
+                    *attempts = 0;
+                    *since = Instant::now();
                     return Err(ConnectError::Unreachable(reason.to_string()));
                 }
                 Some(Event::Ended(reason)) => {
-                    let Series {
-                        attempts, since, ..
-                    } = series;
                     let since = since.elapsed();
                     let reason = format!("{reason} (attempt {attempts}, after {since:?})");
                     return Err(ConnectError::Unreachable(reason));
                 }
-                Some(Event::ComponentFound) => catalog.start(true).await?,
+                Some(Event::ComponentFound) => catalog.start(true),
                 Some(Event::States { key, states }) => catalog.states(key, states).await?,
                 Some(Event::StateChanged { entity, .. }) => catalog.changed(entity).await?,
                 Some(Event::Removed { entity_id }) => catalog.removed(&entity_id).await?,

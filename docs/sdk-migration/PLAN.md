@@ -259,7 +259,7 @@ Questions of this plan, decided with it:
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
 | 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` implemented. M5 `connection-lifecycle` implemented. M6 `entity-catalog` implemented. M7a `entities-basic` implemented |
+| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` implemented. M5 `connection-lifecycle` implemented. M6 `entity-catalog` implemented. M7a `entities-basic` implemented. M7b `entities-values` implemented |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.

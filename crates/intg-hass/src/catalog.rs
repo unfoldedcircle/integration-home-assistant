@@ -8,6 +8,7 @@
 //! after connecting, then each change. The SDK finds out what is different.
 
 use std::collections::{BTreeSet, HashMap};
+use std::pin::Pin;
 use std::time::Duration;
 
 use ha_client::{EntityState, HaClient, Key, RequestError};
@@ -18,6 +19,7 @@ use ucr_integration::hub::{EntityList, HubHandle, RefreshRequest};
 use ucr_integration::supervisor::ConnectError;
 use ucr_integration::{RemoteInfo, Subscribed};
 
+use crate::display::{self, Display};
 use crate::entities::{self, Commands, Offered};
 
 /// How long the first list waits for the name of the Remote, which the component of Home Assistant
@@ -27,8 +29,8 @@ const NAME_WAIT: Duration = Duration::from_secs(1);
 /// How long the first list of a connection may take. Then it is asked for again.
 const FIRST_LIST_LIMIT: Duration = Duration::from_secs(60);
 
-/// What the component of Home Assistant has to know of the Remotes.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What Home Assistant has to know of the Remotes.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RemoteView {
     /// The host name of a Remote. Empty while it is not known.
     pub(crate) name: String,
@@ -36,6 +38,19 @@ pub(crate) struct RemoteView {
     pub(crate) used: Vec<String>,
     /// A Remote uses none so far: it has to be offered every entity.
     everything: bool,
+    /// The language of the texts, as Home Assistant names it.
+    language: String,
+}
+
+impl Default for RemoteView {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            used: Vec::new(),
+            everything: false,
+            language: display::language(""),
+        }
+    }
 }
 
 impl RemoteView {
@@ -43,7 +58,7 @@ impl RemoteView {
     ///
     /// The component knows a connection by the name of one Remote: the one that is awake and
     /// connected last, since a Remote that connects again can still have its old connection. A name
-    /// that this Remote has not told yet stays the one before. The entities are those of all, so that
+    /// that this Remote has not told yet stays the one before, and so does the language. The entities are those of all, so that
     /// no Remote loses one it uses.
     pub(crate) fn update(&mut self, remotes: &[RemoteInfo]) {
         let awake = remotes.iter().rev().find(|remote| remote.awake);
@@ -52,6 +67,9 @@ impl RemoteView {
         };
         if let Some(name) = &named.hostname {
             self.name.clone_from(name);
+        }
+        if let Some(code) = named.language.as_deref().filter(|code| !code.is_empty()) {
+            self.language = display::language(code);
         }
         let mut used = BTreeSet::new();
         self.everything = false;
@@ -76,25 +94,60 @@ impl RemoteView {
     }
 }
 
+/// What is read after the display information. More comes later in this list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Then {
+    Nothing,
+    /// The whole list, if something of it is not up to date.
+    WhatIsOutdated,
+    /// The states of the entities the Remotes use.
+    States,
+    /// Every entity: one that is not in the answer is gone.
+    Whole,
+}
+
+/// The display information is being read.
+struct Fetch {
+    language: String,
+    then: Then,
+    display: Pin<Box<dyn Future<Output = Option<Display>> + Send>>,
+}
+
 /// A request for the states that Home Assistant has not answered yet.
 struct Reading {
     key: Key,
-    /// Whether an entity that is not in the answer is gone.
-    whole: bool,
+    then: Then,
 }
 
-pub(crate) struct Catalog {
+/// What a [`Catalog`] has waited for.
+pub(crate) enum Step {
+    /// The whole list is to be asked for: the Remote has not told its name, or Home Assistant has not
+    /// answered.
+    Overdue,
+    /// The display information is read, or cannot be.
+    Displayed(Option<Display>),
+}
+
+pub(crate) struct Catalog<'a> {
     hub: HubHandle,
     commands: Commands,
     client: HaClient,
     remote: RemoteView,
     /// Whether the states come from the component.
     component: bool,
+    /// How the sensors are displayed.
+    display: &'a mut Display,
+    /// The whole list has to be read again before it is given to a Remote: it was converted with other
+    /// display information, or the state of an entity has become empty.
+    outdated: bool,
+    fetch: Option<Fetch>,
     reading: Option<Reading>,
     /// The whole list is not asked for yet: it waits for the name of the Remote.
     awaits_name: bool,
     /// When the whole list is asked for, whatever has come until then.
     due: Option<Instant>,
+    /// Whether something was read on this connection.
+    started: bool,
     /// Whether this connection has given its first list.
     loaded: bool,
     /// The component has sent the entities a user chose, and no Remote has read them yet.
@@ -110,12 +163,13 @@ fn failed(error: impl std::fmt::Display) -> ConnectError {
     ConnectError::Unreachable(error.to_string())
 }
 
-impl Catalog {
+impl<'a> Catalog<'a> {
     pub(crate) fn new(
         hub: HubHandle,
         commands: Commands,
         client: HaClient,
         remote: RemoteView,
+        display: &'a mut Display,
     ) -> Self {
         Self {
             hub,
@@ -123,9 +177,13 @@ impl Catalog {
             client,
             remote,
             component: false,
+            display,
+            outdated: false,
+            fetch: None,
             reading: None,
             awaits_name: false,
             due: None,
+            started: false,
             loaded: false,
             chosen: false,
             offered: HashMap::new(),
@@ -134,31 +192,51 @@ impl Catalog {
     }
 
     /// The connection can be used, or the component was found on it: reads the whole list.
-    pub(crate) async fn start(&mut self, component: bool) -> Result<(), ConnectError> {
+    pub(crate) fn start(&mut self, component: bool) {
         self.component = component;
         if component && self.remote.name.is_empty() {
+            // What is being read is not from the component. Its answer would end the wait below.
+            self.reading = None;
+            self.fetch = None;
             self.awaits_name = true;
             self.due = Some(Instant::now() + NAME_WAIT);
-            return Ok(());
-        }
-        self.read(true).await
-    }
-
-    /// Waits until the whole list is to be asked for: the Remote has not told its name, or Home
-    /// Assistant has not answered.
-    pub(crate) async fn overdue(&self) {
-        match self.due {
-            Some(due) => tokio::time::sleep_until(due).await,
-            None => std::future::pending().await,
+        } else {
+            self.read(Then::Whole);
         }
     }
 
-    /// Asks for the whole list, see [`overdue`](Self::overdue).
-    pub(crate) async fn read_overdue(&mut self) -> Result<(), ConnectError> {
-        if !self.awaits_name {
-            warn!("Home Assistant has not sent its entities, asking again");
+    /// Waits for the next thing to [`go_on`](Self::go_on) with. Nothing is lost if it is given up.
+    pub(crate) async fn step(&mut self) -> Step {
+        let due = self.due;
+        let overdue = async {
+            match due {
+                Some(due) => tokio::time::sleep_until(due).await,
+                None => std::future::pending().await,
+            }
+        };
+        let displayed = async {
+            match &mut self.fetch {
+                Some(fetch) => fetch.display.as_mut().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            display = displayed => Step::Displayed(display),
+            () = overdue => Step::Overdue,
         }
-        self.read(true).await
+    }
+
+    pub(crate) async fn go_on(&mut self, step: Step) -> Result<(), ConnectError> {
+        match step {
+            Step::Overdue => {
+                if !self.awaits_name {
+                    warn!("Home Assistant has not sent its entities, asking again");
+                }
+                self.read(Then::Whole);
+                Ok(())
+            }
+            Step::Displayed(display) => self.displayed(display).await,
+        }
     }
 
     /// The Remote has told its name, or uses other entities, or there is another Remote.
@@ -168,6 +246,7 @@ impl Catalog {
         }
         let renamed = remote.name != self.remote.name;
         let changed = remote.used != self.remote.used;
+        let translated = remote.language != self.remote.language;
         let known = &self.remote.used;
         let grown = remote.used.iter().any(|id| !known.contains(id));
         self.remote = remote;
@@ -180,50 +259,100 @@ impl Catalog {
             let sent = self.client.set_subscribed_entities(used).await;
             sent.or_else(ended)?;
         }
-        match self.component {
-            true if renamed => self.read(true).await,
+        if self.component && renamed {
+            self.read(Then::Whole);
+        } else if self.awaits_name {
+            // Everything is read soon.
+        } else if self.component && grown {
             // The component has not reported a new entity so far: what is known of it can be old.
-            true if grown && !self.awaits_name => self.read(false).await,
-            _ => Ok(()),
+            self.read(Then::States);
+        } else if translated && self.started {
+            self.read(Then::Nothing);
+        }
+        Ok(())
+    }
+
+    /// Asks Home Assistant for the display information, and then for this.
+    fn read(&mut self, then: Then) {
+        // A request that was not answered yet is replaced, and so is what it was for.
+        let reading = self.reading.take().map(|reading| reading.then);
+        let fetching = self.fetch.as_ref().map(|fetch| fetch.then);
+        let then = then.max(reading.max(fetching).unwrap_or(Then::Nothing));
+        self.started = true;
+        self.awaits_name = false;
+        self.due = (!self.loaded).then(|| Instant::now() + FIRST_LIST_LIMIT);
+        let language = &self.remote.language;
+        match &mut self.fetch {
+            Some(fetch) if fetch.language == *language => fetch.then = then,
+            fetch => {
+                let display = Display::read(self.client.clone(), language.clone());
+                *fetch = Some(Fetch {
+                    language: language.clone(),
+                    then,
+                    display: Box::pin(display),
+                });
+            }
         }
     }
 
-    /// Asks Home Assistant for the states.
-    async fn read(&mut self, whole: bool) -> Result<(), ConnectError> {
+    /// The display information is there: asks for the states.
+    async fn displayed(&mut self, display: Option<Display>) -> Result<(), ConnectError> {
+        let Some(fetch) = self.fetch.take() else {
+            return Ok(());
+        };
+        if let Some(display) = display
+            && display != *self.display
+        {
+            *self.display = display;
+            self.outdated = true;
+        }
+        let then = match fetch.then {
+            Then::Nothing => return Ok(()),
+            Then::WhatIsOutdated if self.outdated => Then::Whole,
+            Then::WhatIsOutdated => {
+                self.up_to_date();
+                return Ok(());
+            }
+            then => then,
+        };
         let key = self.client.new_key();
-        // A request that was not answered yet is replaced, and so is what it was for.
-        let whole = whole || self.reading.as_ref().is_some_and(|reading| reading.whole);
-        self.reading = Some(Reading { key, whole });
-        self.awaits_name = false;
-        self.due = (!self.loaded).then(|| Instant::now() + FIRST_LIST_LIMIT);
+        self.reading = Some(Reading { key, then });
         let entities = self.remote.asked();
         self.client.get_states(key, entities).await.or_else(ended)
     }
 
-    /// A Remote asks for the entities or their states. `done` is told when they are up to date.
-    ///
-    /// Without the component every change has been reported: there is nothing to read. The component
-    /// reports only the entities the Remote uses, so it is asked again, as for each request today.
-    pub(crate) async fn refresh(
-        &mut self,
-        what: RefreshRequest,
-        done: oneshot::Sender<()>,
-    ) -> Result<(), ConnectError> {
-        let available = what == RefreshRequest::AvailableEntities;
-        if !self.component || (available && std::mem::take(&mut self.chosen)) {
+    /// Tells the requests of a Remote that wait.
+    fn up_to_date(&mut self) {
+        for done in self.waiting.drain(..) {
             // An error means that nobody waits any more.
             let _ = done.send(());
-            return Ok(());
+        }
+    }
+
+    /// A Remote asks for the entities or their states. `done` is told when they are up to date.
+    ///
+    /// Without the component the changes have been reported: only the display information
+    /// is read, and what is known to be outdated. The component reports only the entities the Remote uses, so it is asked again, as for
+    /// each request today.
+    pub(crate) fn refresh(&mut self, what: RefreshRequest, done: oneshot::Sender<()>) {
+        let available = what == RefreshRequest::AvailableEntities;
+        if available && std::mem::take(&mut self.chosen) {
+            let _ = done.send(());
+            return;
         }
         // Nobody waits any more for an answer that has not come in time.
         self.waiting.retain(|done| !done.is_closed());
         self.waiting.push(done);
         if self.awaits_name {
-            return Ok(());
+            return;
         }
-        // The states are only those the Remote uses and those chosen for it. The others stay offered:
-        // a user may be choosing from them.
-        self.read(available).await
+        self.read(match self.component {
+            false => Then::WhatIsOutdated,
+            true if available => Then::Whole,
+            // The states are only those the Remote uses and those chosen for it. The others stay
+            // offered: a user may be choosing from them.
+            true => Then::States,
+        });
     }
 
     /// The answer to a request for the states.
@@ -235,8 +364,9 @@ impl Catalog {
         let Some(reading) = self.reading.take_if(|reading| reading.key == key) else {
             return Ok(());
         };
-        let whole = reading.whole || !self.loaded;
+        let whole = reading.then == Then::Whole || !self.loaded;
         if whole {
+            self.outdated = false;
             self.offered.clear();
         }
         let list = self.list(&states);
@@ -252,9 +382,7 @@ impl Catalog {
         }
         self.loaded = true;
         self.due = None;
-        for done in self.waiting.drain(..) {
-            let _ = done.send(());
-        }
+        self.up_to_date();
         Ok(())
     }
 
@@ -274,6 +402,11 @@ impl Catalog {
     pub(crate) async fn changed(&mut self, entity: EntityState) -> Result<(), ConnectError> {
         // Before the first list, every change is in that list.
         if !self.loaded {
+            return Ok(());
+        }
+        // A Remote is told with its next request, as by the released driver.
+        if entity.state.is_empty() {
+            self.outdated = true;
             return Ok(());
         }
         let list = self.list(std::slice::from_ref(&entity));
@@ -297,7 +430,7 @@ impl Catalog {
     fn list(&mut self, states: &[EntityState]) -> EntityList {
         let mut list = self.hub.entity_list();
         for state in states {
-            match entities::put(&mut list, state, &self.commands) {
+            match entities::put(&mut list, state, &self.commands, self.display) {
                 Ok(Some(offered)) => {
                     self.offered.insert(state.entity_id.clone(), offered);
                 }
@@ -329,6 +462,7 @@ mod tests {
             name: name.into(),
             used: used.iter().map(|id| (*id).to_owned()).collect(),
             everything,
+            ..RemoteView::default()
         }
     }
 
