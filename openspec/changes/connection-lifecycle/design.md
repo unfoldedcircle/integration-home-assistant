@@ -162,24 +162,18 @@ Device checks wait for M6, which gives a Remote something to show.
 
 Each has a default that this change follows. None blocks it.
 
-- **CL-1, needed for M8.** After a setup the new reconnect delays have to apply. The SDK takes them when the supervisor starts, and it
-  runs until the hub is removed, which removes all entities. Options: (A) the SDK gets a way to set the policy of a running
-  supervisor, an issue there; (B) new delays apply after a restart of the driver. Proposed: A.
-- **CL-2, what a Remote gets while a setup is needed.** Today every request but a few is answered with 503 `SERVICE_UNAVAILABLE` and the
-  text "setup required"; D-DS-11 decided to drop that for the behaviour of the SDK. The SDK has no state "not configured". Default
-  here: `DEVICE_UNAUTHORIZED`, answered at once, since it is the only state that is not tried again by itself. Alternative: a state
-  of its own in the SDK, which needs a new code in the Integration API.
+- **CL-1, needed for M8.** After a setup the new reconnect delays have to apply. The SDK takes them when the supervisor starts, and it runs until the hub is removed, which removes all entities.
+  Decided on 2026-12-24: the SDK gets a way to set the policy of a running supervisor ([#233](https://github.com/unfoldedcircle/integration-rust-sdk/issues/233)).
+- **CL-2, what a Remote gets while a setup is needed.** Answered on 2026-12-24: `DEVICE_UNAUTHORIZED`, at once. Today it is 503 `SERVICE_UNAVAILABLE` with the text "setup required".
 - **CL-3, the first retry after a connection that lasted.** Today it follows after the first delay, 1 second. The SDK makes it at once (at
   least 50 ms) and then goes on with 1 second. This cannot be set. A Home Assistant that restarts gets one more attempt; a
   short loss of the network is over sooner. During that first attempt the entities keep their states, so a short interruption is not
   seen at all, and a host that does not answer is seen as unavailable only after the attempt has timed out, 6 seconds by
   default. Today the device state is `CONNECTING` at once. Default: the SDK's way.
-- **CL-4, the dependency `log`** with `max_level_debug` (D7). It is in the tree already and adds no package.
-- **CL-5, the SDK issue** for the command that is read together with the wake-up. A draft exists.
+- **CL-4, the dependency `log`** with `max_level_debug` (D7). Approved on 2026-12-24. It is in the tree already and adds no package.
+- **CL-5, a command that is read together with the wake-up.** Filed as [#234](https://github.com/unfoldedcircle/integration-rust-sdk/issues/234) of the SDK.
 - **CL-6, settings a connection cannot be started with.** Today the driver reports `ERROR` and waits for a connect request. Here it
   looks again after each delay, without sending anything, with an error in the log each time. Default: this.
-- **CL-7, a connect request while the token is being rejected.** The SDK makes one more attempt right after the rejection, since a Remote asked
-  meanwhile; the released driver ignores a connect request while it connects. Home Assistant can ban an address after
-  repeated failed logins, if that is configured. A Remote that wakes up and sends a connect request at once doubles their
-  number. Proposed: an issue for the SDK. Default until then: the SDK's way.
-- **CL-8, the misleading log line of `ucr-ws-client`** (D6). Proposed: an issue there.
+- **CL-7, a connect request while the token is being rejected.** The SDK makes one more attempt right after the rejection, since a Remote asked meanwhile; the released driver ignores a connect request while it connects. Filed as
+  [#235](https://github.com/unfoldedcircle/integration-rust-sdk/issues/235) of the SDK. Until then the SDK's way.
+- **CL-8, the misleading log line of `ucr-ws-client`** (D6). Filed there as [#23](https://github.com/unfoldedcircle/ucr-ws-client/issues/23).

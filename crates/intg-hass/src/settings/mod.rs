@@ -292,6 +292,11 @@ impl SettingsStore {
     ///
     /// [`AddressError`] if the address in `UC_HASS_URL` cannot be used
     pub fn load(&self) -> Result<Settings, AddressError> {
+        // Otherwise only a missing setup is reported, and one does not help: after the next start
+        // the empty variable comes before the token it stored.
+        if self.environment.token.as_deref() == Some("") {
+            error!("UC_HASS_TOKEN is set but empty: a stored access token is not used");
+        }
         // Read here and not by the store of the SDK, which does not take every form of the file.
         let stored = match std::fs::read(self.path()) {
             Ok(content) => stored::parse(&content).unwrap_or_else(|error| {

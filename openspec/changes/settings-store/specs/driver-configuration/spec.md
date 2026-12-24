@@ -73,3 +73,28 @@ driver does not know SHALL be ignored when the file is read, inside of `hass` an
 - **GIVEN** a stored file with a member `integration` next to `hass`
 - **WHEN** the driver starts
 - **THEN** that member has no effect
+
+### Requirement: Settings come from several sources in a fixed order
+
+A Home Assistant setting SHALL have the value of the last of these sources that holds it: the
+default; the stored file; the environment, where `UC_HASS_URL` is the address and
+`UC_HASS_TOKEN` the token. The environment is defined by `driver-runtime`. An empty `UC_HASS_TOKEN` counts
+as a value: the driver SHALL then not use a stored token, and SHALL log an error that names the variable.
+
+#### Scenario: Environment and stored file
+
+- **GIVEN** a stored file with one address, and `UC_HASS_URL` with another
+- **WHEN** the driver starts
+- **THEN** it connects to the address of `UC_HASS_URL`
+
+#### Scenario: Setting that only the default holds
+
+- **GIVEN** a stored file without `max_frame_size_kb`, and no other source that holds it
+- **WHEN** the driver starts
+- **THEN** it uses the default maximum frame size
+
+#### Scenario: Empty token in the environment
+
+- **GIVEN** a stored file with an address and a token, no connection data of the Remote, and an empty `UC_HASS_TOKEN`
+- **WHEN** the driver starts
+- **THEN** it runs and needs a setup, and the log has an error that names `UC_HASS_TOKEN`

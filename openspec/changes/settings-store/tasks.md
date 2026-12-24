@@ -18,6 +18,7 @@ At the end of each group: the verification lines of `openspec/config.yaml`.
 - [x] 2.5 The files of the Remote: each on its own, read anew, never stored.
 - [x] 2.6 No error and no `Debug` output shows the token.
 - [x] 2.7 The program ends with exit code 1 when `UC_HASS_URL` cannot be used.
+- [x] 2.8 An empty `UC_HASS_TOKEN` is an error in the log (SS-3).
 
 ## 3. Comparison and documents
 

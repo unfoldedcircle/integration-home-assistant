@@ -125,9 +125,10 @@ it cannot use. The upgrade of an installation on a Remote is a device check of M
 
 ## Open Questions
 
-None blocks the implementation: each has the behaviour of today, or a decision of the baseline.
+None. Answered by the maintainers on 2026-12-24:
 
-| # | Question | In this change | Alternative |
-|---|---|---|---|
-| SS-1 | An empty `UC_HASS_URL` ends the driver, and an empty `UC_HASS_TOKEN` hides the stored token: a container setup that passes variables on without a value gets this. The SDK counts empty variables as not set | As today | Empty counts as not set, for both |
-| SS-2 | A container that mounts the single file `home-assistant.json` cannot store a setup any more, since a file is replaced as a whole (D-DC-4). The documentation of the image names the directory only | The setup fails with an error; noted in the changelog with the setup (M8) | Ask the SDK to write in place when the file cannot be replaced |
+- **SS-1, empty variables**: as today. An empty `UC_HASS_URL` ends the driver, and an empty `UC_HASS_TOKEN` comes before a stored token.
+- **SS-2, a container that mounts the single file `home-assistant.json`**: a setup fails with an error there, since the file is replaced as a whole (D-DC-4). The documentation of the image names the directory only. It gets a
+  line in the changelog with the setup (M8).
+- **SS-3, an empty `UC_HASS_TOKEN` in the log**: an error that names the variable, new. Until then only a missing setup was logged, and a setup does not help: after the next start the empty variable comes before
+  the token it stored.
