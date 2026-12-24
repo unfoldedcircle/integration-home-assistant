@@ -40,11 +40,11 @@ are enough for most entities. *Component* is the integration [Unfolded Circle fo
 | EC-5 | An entity whose state cannot be converted keeps its last state | It is unavailable until the state can be converted | No such entity is known. The log would have "the entity cannot be converted" | |
 | EV-6 | A unit of a sensor that is no text is passed on | The sensor has no unit | No such sensor is known | |
 
-## Known, to be fixed
+## Fixed, to be confirmed
 
-| ID | What | Where |
-|---|---|---|
-| L1 | A voice command that wakes the Remote can fail, if it is read together with the wake-up | [integration-rust-sdk #248](https://github.com/unfoldedcircle/integration-rust-sdk/issues/248). Test: wake the Remote with the voice button, several times, after a short and a long standby |
+| ID | What | How to test | Result |
+|---|---|---|---|
+| L1 | A voice command that wakes the Remote could fail when it was read together with the wake-up. Found by reading the code, never seen. Fixed in the SDK ([#248](https://github.com/unfoldedcircle/integration-rust-sdk/issues/248)) | Wake the Remote with the voice button and speak, several times, after a short and a long standby | |
 
 ## EC-3, entities chosen in Home Assistant
 
