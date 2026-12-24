@@ -29,6 +29,18 @@ When the features of a media player change in Home Assistant, the driver SHALL s
 
 ## MODIFIED Requirements
 
+### Requirement: A play_media command without a media type is sent with an empty type
+
+For a command `play_media` with no `media_type` or with `null`, the driver SHALL send
+`media_content_type` as an empty text and write a warning to its log. An empty `media_type` SHALL be sent as it is. Home Assistant refuses a
+call without the type and accepts an empty one. A media item of a browse answer can have an
+empty type, which a Remote may leave out in the command.
+
+#### Scenario: No media type
+
+- **WHEN** a Remote sends the command `play_media` for `media_player.kitchen_speaker` with the media identifier "42" and no media type
+- **THEN** the driver calls `play_media` with the service data `media_content_id` "42" and an empty `media_content_type`
+
 ### Requirement: The play actions are listed with the entity
 
 In the answer to a request for the entity states, a media player
@@ -59,7 +71,7 @@ with the feature `search_media_classes` SHALL have the attribute `search_media_c
 
 The media player SHALL have `media_title`, `media_artist` and `media_playlist` with the value of the attribute of the same name in Home Assistant, `media_duration` and
 `media_position` with that value in whole seconds,
-`media_album` with that of `media_album_name`, `media_type` with a text `media_content_type`, and
+`media_album` with that of `media_album_name`, `media_type` with `media_content_type`, and
 `media_id` with a `media_content_id` of at most 2048 characters. Each SHALL be `null` when Home
 Assistant does not give the attribute.
 
@@ -107,7 +119,7 @@ time, in UTC with milliseconds. This SHALL hold for a change and for the entity 
 Until the driver has received an event with `time_fired`, it SHALL pass on the value of
 `media_position_updated_at` as Home Assistant gives it. A value that is not a date-time SHALL
 always be passed on unchanged, and without the attribute of Home Assistant the value SHALL be the time the driver got the
-position, or `null` without a position.
+position. Without a position it SHALL be `null`.
 
 #### Scenario: Before the first event
 
@@ -125,6 +137,11 @@ position, or `null` without a position.
 
 - **WHEN** Home Assistant gives `media_position` 12 for `media_player.living_room` and no `media_position_updated_at`
 - **THEN** the Remote gets the position 12 with the current time of the driver's host
+
+#### Scenario: Time without a position
+
+- **WHEN** Home Assistant gives `media_position_updated_at` for `media_player.living_room` and no `media_position`
+- **THEN** `media_position` and `media_position_updated_at` of the media player are `null`
 
 ### Requirement: A change of a media player is reported with its state and attributes
 

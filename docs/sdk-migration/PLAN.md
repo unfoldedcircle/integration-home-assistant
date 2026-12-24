@@ -5,7 +5,7 @@
 | **Status** | Accepted 2026-12-23 |
 | **Decision** | [ADR 0002](../adr/0002-move-the-driver-to-the-rust-integration-sdk.md) |
 | **Baseline** | Driver 0.20.0 with the fixes on `main` up to `aac289a`; living specs in [openspec/specs/](../../openspec/specs/) (19 capabilities, 350 requirements) |
-| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `ecdbc15`; the spikes used `672ca83`), Tokio, no Actix |
+| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `8185038`; the spikes used `672ca83`), Tokio, no Actix |
 | **Model** | The Rust rewrite of [integration-androidtv](https://github.com/unfoldedcircle/integration-androidtv/tree/rust) |
 
 This file is the method of the move: stages, order, gates and decisions. It is not an
@@ -115,8 +115,8 @@ command stays answered once it is sent (ADR 0003).
 | P11 | Typed entities: the tilt position of a cover, and a way to withdraw an attribute. **Done**; what stays different is in section 5.1 ([#223](https://github.com/unfoldedcircle/integration-rust-sdk/issues/223)) | A living requirement of the cover; attributes Home Assistant no longer gives, such as the brightness of a light that is off | `cover-entity`, `light-entity`, `climate-entity`, `select-entity`, `media-player-entity` | M7a, M7d |
 | P12 | `TCP_NODELAY` on the connections of Remotes. **Done** ([#224](https://github.com/unfoldedcircle/integration-rust-sdk/issues/224)) | Several messages sent in one step arrived 40 ms late in spike S1 | — | — |
 | P14 | A driver that was suspended before it has read `enter_standby` makes a new connection after the wake-up. **Done** ([#229](https://github.com/unfoldedcircle/integration-rust-sdk/issues/229)) | It could keep the dead connection, and the command of the button that woke the Remote went to it | D-CL-9 | M5 |
-| P15 | A command that a driver reads together with the wake-up waits for the connection. Open (question CL-5) | The driver was suspended in standby, and the button that wakes the Remote is the command: it is refused, as today | D-CL-9 | M11 |
-| P16 | A retry policy that can be changed while the supervisor runs. Open (question CL-1) | New reconnect delays of a setup | D-CL-7 | M8 |
+| P15 | A command that a driver reads together with the wake-up waits for the connection. **Done** ([#234](https://github.com/unfoldedcircle/integration-rust-sdk/issues/234)) | The driver was suspended in standby, and the button that wakes the Remote is the command: it is refused, as today | D-CL-9 | M11 |
+| P16 | A retry policy that can be changed while the supervisor runs. **Done** ([#233](https://github.com/unfoldedcircle/integration-rust-sdk/issues/233)) | New reconnect delays of a setup | D-CL-7 | M8 |
 
 Not prerequisites, because the SDK has them: a token for an external driver
 (`IntegrationBuilder::auth_token`, read by the driver from an environment variable, D-DR-11);
@@ -261,9 +261,9 @@ Questions of this plan, decided with it:
 | Stage | State |
 |---|---|
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
-| 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)) |
+| 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)); P15 and P16 done 2026-12-24 (`dc29673`) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` merged (#192, #207) and archived. M5 `connection-lifecycle` implemented. M6 `entity-catalog` implemented. M7a `entities-basic` implemented. M7b `entities-values` implemented. M7c `remote-entity` implemented |
+| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` merged (#192, #207) and archived. M5 `connection-lifecycle` implemented. M6 `entity-catalog` implemented. M7a `entities-basic` implemented. M7b `entities-values` implemented. M7c `remote-entity` implemented. M7d `media-player` implemented |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.

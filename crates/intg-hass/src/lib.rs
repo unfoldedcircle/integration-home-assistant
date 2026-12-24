@@ -4,11 +4,12 @@
 //! Home Assistant integration driver for the Unfolded Circle Remote Two and Remote 3, on the Rust
 //! integration SDK.
 //!
-//! It offers the switches, buttons, lights, covers, climate devices and selects of Home Assistant
-//! so far. The driver that is released is in `crates/legacy`, see `docs/sdk-migration/PLAN.md`.
+//! It offers the entities of Home Assistant, but no voice assistant yet. The driver that is released
+//! is in `crates/legacy`, see `docs/sdk-migration/PLAN.md`.
 
 pub mod args;
 mod catalog;
+mod clock;
 mod display;
 mod entities;
 pub mod home_assistant;

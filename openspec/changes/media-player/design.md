@@ -44,7 +44,7 @@ that browses a player without the feature gets the error of Home Assistant, as t
 
 ### D3. Attributes
 
-The information on the media is cleared first, and then set where Home Assistant gives it. The other attributes are left out when they are missing (ADR 0003 item 6). A position and
+The information on the media is replaced: what Home Assistant gives is set, the rest is cleared, with `clear_media` for the images and `replace_media` of the SDK (`8185038`), which leaves the time of a position without one to the SDK. The other attributes are left out when they are missing (ADR 0003 item 6). A position and
 a duration are rounded to whole seconds.
 
 The documentation of Home Assistant defines the title, the artist, the source, the sound mode and the like as text, and both lists as lists of texts. Home Assistant does not check what an integration sets,
@@ -65,6 +65,9 @@ numbers and ranges for the commands, where the browser reads it.
 
 The two requests and the conversion of an item are taken over with their tests. The list is read and cut in the task the SDK runs the browser in, so that a long list does not hold
 up the events. The driver leaves out what a Remote cannot show before it counts and cuts the page.
+
+A title, class, type or identifier that is a number is passed on as text, and logged as in D3, once for each player and member (MP-11). A Remote plays such an item with the identifier and the type as text,
+which is what Home Assistant asks for. Any other kind of value makes the answer one that cannot be read, as before.
 
 ### Bounds
 
@@ -99,9 +102,46 @@ Verification: the unit tests of the released driver for attributes, clock, reque
 to browse; both drivers side by side with generated players, commands and lists, and on a real Home Assistant, reading only. Device checks (tasks, group 5)
 need a Remote and a player.
 
+### Results
+
+With the implementation, on 2026-12-24, both drivers side by side on simulated Home Assistants whose clock is a minute behind:
+
+- **Players.** 5,508 comparisons of generated definitions and attributes in two runs with regular values, after connecting and after four rounds of changes. Every definition was the same. Of the
+  attributes, only what is listed below differed. Times of a position were compared with a tolerance of 0.7 seconds. 8,261 more, where most players had one attribute of a wrong type,
+  differed only in how such a value is given (D3).
+- **Commands.** 224 different combinations of command and parameters, each for three players. 179 gave the same answer and the same call. Of the others, 25 are commands without a service (501), 14 a `media_type`
+  that is a number, one the former name of `action`, two a `repeat` that is none of the three modes, and three a number the SDK reads in another way.
+- **Browsing and searching.** 4,000 requests with generated lists, pages and errors in two runs: Home Assistant got the same message every time, also for a missing, an empty and a `null` type or identifier
+  (MP-5). The answers were the same but for `limit`, two items without a title (MP-3) and the name of the answer to a search. 7,390 more had one oddity each, in the request or the list.
+
+- **A real Home Assistant (2026.12), reading only.** 40 players: the same identifiers, names, device classes, features, options and states, but for the three image sizes below. 37 of them were browsed, up to three levels
+  deep, 183 answers in all: the same items, pages and error codes. The one difference is an empty `media_type`, which the SDK leaves out. When such an item is browsed, searched in or played, the driver sends the empty text (MP-5).
+
+Found, and not in the plan (MP-7 to MP-10, MP-12):
+
+- A position without a time had the time `null` with `clear_media` alone. Solved with `replace_media` of the SDK (MP-7).
+- `media_position_updated_at` without a position is `null`. The released driver passes the timestamp on (MP-12).
+- A search is answered with the message `media_search`, as the Integration API names it. The released driver answers it with `media_browse` (MP-8).
+- A search with an empty list of media classes is sent without `media_filter_classes`. The released driver sends the empty list (MP-9).
+- A parameter of the wrong type is refused with 400 by the SDK, as with every entity: a `media_type` of `play_media` that is a number. The released driver sends an empty type (MP-10).
+
+Smaller differences, from the SDK or from what the specs say:
+
+- The entity states have the attributes `media_image_url_small`, `_medium` and `_large` with `null`, since `clear_media` of the SDK clears them, too.
+- A change that brings the feature for play actions or for searching has the list that belongs to it. With the released driver it comes with the entity states.
+- A volume above 1 is 100. A mute or shuffle that is no truth value, another repeat mode, and a list that is none are left out. An attribute that is `null` in Home Assistant is left out as well.
+- `seek` and `volume` take `90.0` as 90, and `seek` takes at most 4294967295.
+- A request for page 2 without a `limit` gets the items 11 to 20, as `media-browsing` says. The released driver counts one item for each page before it and gives 2 to 11.
+- A `page` or `limit` of 0 is refused with 400.
+- A title is cut to 255 characters. A class or type above that, a thumbnail above 32,768 and a child with an identifier above 2,048 characters are left out.
+- With firmware 2.15.0 or older, the count holds the children that the SDK leaves out because of their identifier (D-MB-11), and a browsed item with such an identifier itself is answered with 500.
+  The SDK writes the first 40 characters of such an identifier to the log, which the driver cannot prevent.
+
 ## Open Questions
 
-None. Answered by the maintainers on 2026-12-24:
+None.
+
+Answered by the maintainers on 2026-12-24:
 
 - **MP-1, features of a player that change with its state**: at once, as every other definition (D1). This answers EC-4.
 - **MP-2, a position without a time**: the SDK adds the time it got the position. Today the time is `null`.
@@ -112,3 +152,12 @@ None. Answered by the maintainers on 2026-12-24:
   take identifier and type only together, the service `play_media` needs both, and all three accept an empty type. The SDK gives the driver an empty type and a missing one as such, and the driver
   sends an empty one for both. So the SDK needs no change. The tests of the released driver for this are taken over, and the whole way is tested: an item with an empty type is browsed, searched in and played.
 - **MP-6, a text that is a number**: passed on as text, with a warning (D3). Today a Remote gets the number.
+- **MP-7, how the SDK adds the time of MP-2** when the media information is cleared in the same update: with a method that replaces the media information, `replace_media`
+  ([#239](https://github.com/unfoldedcircle/integration-rust-sdk/issues/239)).
+- **MP-8, the name of the answer to a search**: `media_search`, as the Integration API names it.
+- **MP-9, a search with an empty list of media classes**: it is not sent, since the SDK does not tell it from a missing one. For a player Home Assistant takes a missing list as an empty one. For a media source
+  it passes on that there is none.
+- **MP-10, a `media_type` of `play_media` that is no text**, such as a number: 400 from the SDK, as for every parameter of a wrong type. The released driver sends an empty type. A missing type and `null` are sent as an
+  empty text, as today.
+- **MP-11, a number instead of a text in an item of a browse or search answer**: as MP-6, passed on as text, with a warning (D6). Today the whole answer fails.
+- **MP-12, `media_position_updated_at` without a position**, as an idle player can have it: `null`, like the position. The released driver passes the timestamp on, which has no use without a position.

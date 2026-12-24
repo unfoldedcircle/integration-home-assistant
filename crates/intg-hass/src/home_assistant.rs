@@ -220,6 +220,7 @@ impl Connector {
             return Err(ConnectError::Unauthorized(missing.to_owned()));
         }
         *attempts = attempts.saturating_add(1);
+        self.commands.set_server(&access.url);
         let mut remotes = self.remotes.clone();
         let remote = self.remote(&remotes);
         let config = config(access, &self.settings, self.options, &remote);
@@ -288,7 +289,12 @@ impl Connector {
                 }
                 Some(Event::ComponentFound) => catalog.start(true),
                 Some(Event::States { key, states }) => catalog.states(key, states).await?,
-                Some(Event::StateChanged { entity, .. }) => catalog.changed(entity).await?,
+                Some(Event::StateChanged { entity, time_fired }) => {
+                    if let Some(fired) = time_fired {
+                        self.commands.learn_clock(fired);
+                    }
+                    catalog.changed(entity).await?;
+                }
                 Some(Event::Removed { entity_id }) => catalog.removed(&entity_id).await?,
                 Some(Event::ComponentEntities(states)) => catalog.chosen(&states).await?,
                 // A replaced request for states is one the catalog has replaced itself.
