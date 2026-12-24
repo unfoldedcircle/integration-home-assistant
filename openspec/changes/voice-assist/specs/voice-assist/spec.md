@@ -106,6 +106,24 @@ pipeline has a text-to-speech engine.
 - **WHEN** a Remote asks for the available entities
 - **THEN** the name of its profile has the first 50 of them
 
+### Requirement: Pipelines that cannot be read leave the entity as it was
+
+When Home Assistant answers the request for the pipelines with an error, or not within 3
+seconds, the driver SHALL build the entity from the pipelines it read last. It SHALL offer no
+voice assistant entity when it has read none since its connection was started.
+
+#### Scenario: Request fails after a success
+
+- **GIVEN** the driver read two pipelines with an earlier request
+- **WHEN** a Remote asks for the available entities and Home Assistant answers the request for the pipelines with an error
+- **THEN** the entity `assist` is offered with the two profiles of before
+
+#### Scenario: First request fails
+
+- **GIVEN** a Home Assistant version without Assist, which does not know the request for the pipelines
+- **WHEN** a Remote asks for the available entities
+- **THEN** the answer holds the other entities and no voice assistant entity
+
 ### Requirement: The profile and the timeout of voice_start are passed on
 
 The driver SHALL send the parameter `profile_id` as `pipeline` of `assist_pipeline/run`, and SHALL leave it out when the command does not have it, so that Home Assistant uses its preferred pipeline. It SHALL send the parameter `timeout`, a

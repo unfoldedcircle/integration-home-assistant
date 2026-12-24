@@ -143,7 +143,7 @@ Each has a default that this change follows. None blocks it.
   change. Default: as today.
 - **EV-4, the time for the display information.** Today Home Assistant has 5 seconds to answer the request for the display list, and up to 5 more for each request for texts. With the SDK a
   Remote waits 5 seconds in all, so this has to be shorter for the states to come in time. It is 5 to 10 ms on a real Home Assistant. When it takes longer than the limit,
-  precisions and texts are those of before, or missing until the next request. Default: 3 seconds in all.
+  precisions and texts are those of before, or missing until the next request. Answered on 2026-12-24: 3 seconds in all.
 - **EV-5, Remotes with different languages.** Today the language is the one of the Remote that answered last. Default: the one of the Remote whose name Home Assistant gets,
   which is awake and connected last (D3). A single Remote sees no difference.
 - **EV-6, a unit of measurement that is no text.** Today a Remote gets the value as it is, such as `null`. The SDK takes only a text, so the sensor has no unit. No such sensor is
