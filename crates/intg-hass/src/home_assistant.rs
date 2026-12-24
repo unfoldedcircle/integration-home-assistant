@@ -10,18 +10,30 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ha_client::{AccessToken, Config, EndReason, Event, HaClient, Heartbeat};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 use tracing::{error, info};
-use ucr_integration::hub::HubHandle;
+use ucr_integration::hub::{HubHandle, RefreshError, RefreshRequest};
 use ucr_integration::supervisor::{ConnectError, Link, RetryPolicy, Supervisor};
-use ucr_integration::{Error, IntegrationHandle, Wanted};
+use ucr_integration::{Error, IntegrationHandle, Remotes, Wanted};
 
 use crate::APP_VERSION;
+use crate::catalog::{Catalog, RemoteView};
+use crate::entities::Commands;
 use crate::settings::{Access, Reconnect, Settings, SettingsStore};
 
 /// The identifier of the hub, for the log.
 const HUB: &str = "home-assistant";
+
+/// How many requests of a Remote wait to be taken by the connection. The SDK makes one at a time.
+const MAX_REFRESHES_WAITING: usize = 4;
+
+/// How long a request of a Remote waits for the states: as long as the SDK waits. After that the
+/// next request has to ask Home Assistant again.
+const REFRESH_LIMIT: Duration = Duration::from_secs(5);
+
+/// A Remote asks for the entities or their states, and waits until they are up to date.
+type Refresh = (RefreshRequest, oneshot::Sender<()>);
 
 /// What the environment says about a connection.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -69,12 +81,20 @@ impl HomeAssistant {
         let hub = driver.add_hub(HUB).await?;
         let (current, client) = watch::channel(None);
         let policy = retry_policy(&settings.connection.reconnect);
+        let (refresh, refreshes) = watch::channel(None);
+        hub.set_refresh(move |what| ask(refreshes.clone(), what))
+            .await?;
         let connector = Arc::new(Connector {
             store,
             settings,
             options,
             series: Mutex::default(),
+            hub: hub.clone(),
+            commands: Commands::new(client.clone()),
+            remotes: driver.remotes(),
+            remote: Mutex::default(),
             current,
+            refresh,
         });
         Supervisor::new(hub.device())
             .policy(policy)
@@ -93,6 +113,21 @@ impl HomeAssistant {
     pub fn client(&self) -> Option<HaClient> {
         self.client.borrow().clone()
     }
+}
+
+/// Asks the connection to bring the entities up to date, and waits until they are.
+async fn ask(
+    connection: watch::Receiver<Option<mpsc::Sender<Refresh>>>,
+    what: RefreshRequest,
+) -> Result<(), RefreshError> {
+    let connection = connection.borrow().clone();
+    let ended = || RefreshError::new("the connection to Home Assistant has ended");
+    let (done, answer) = oneshot::channel();
+    let connection = connection.ok_or_else(ended)?;
+    connection.send((what, done)).await.map_err(|_| ended())?;
+    let answer = tokio::time::timeout(REFRESH_LIMIT, answer).await;
+    let late = |_| RefreshError::new("Home Assistant has not sent the states");
+    answer.map_err(late)?.map_err(|_| ended())
 }
 
 /// When the SDK tries again. The shortening at random and the time after which a connection counts
@@ -134,7 +169,14 @@ struct Connector {
     /// The series that goes on with the next attempt. None while an attempt runs, so that a series
     /// ends with an attempt the SDK gives up.
     series: Mutex<Option<Series>>,
+    hub: HubHandle,
+    commands: Commands,
+    remotes: Remotes,
+    /// What was last known of the Remote.
+    remote: Mutex<RemoteView>,
     current: watch::Sender<Option<HaClient>>,
+    /// The way of a refresh to the connection.
+    refresh: watch::Sender<Option<mpsc::Sender<Refresh>>>,
 }
 
 impl Connector {
@@ -167,12 +209,21 @@ impl Connector {
             return Err(ConnectError::Unauthorized(missing.to_owned()));
         }
         series.attempts = series.attempts.saturating_add(1);
-        let config = config(&series.access, &self.settings, self.options);
+        let mut remotes = self.remotes.clone();
+        let remote = self.remote(&remotes);
+        let config = config(&series.access, &self.settings, self.options, &remote);
         let (client, mut events) = ha_client::connect(config).map_err(|error| {
             error!(%error, "cannot connect to Home Assistant with these settings");
             ConnectError::Unreachable(error.to_string())
         })?;
-        let current = Current(&self.current);
+        let mut catalog = Catalog::new(
+            self.hub.clone(),
+            self.commands.clone(),
+            client.clone(),
+            remote.clone(),
+        );
+        let (refresh, mut refreshes) = mpsc::channel(MAX_REFRESHES_WAITING);
+        let current = Current(self);
         let mut usable = false;
         loop {
             let event = tokio::select! {
@@ -184,16 +235,32 @@ impl Connector {
                     return Ok(());
                 }
                 event = events.recv() => event,
+                changed = remotes.changed() => {
+                    changed.map_err(|error| ConnectError::Unreachable(error.to_string()))?;
+                    catalog.remote_changed(self.remote(&remotes)).await?;
+                    continue;
+                }
+                Some((what, done)) = refreshes.recv() => {
+                    // A change of the Remotes before this request can still be waiting above.
+                    catalog.remote_changed(self.remote(&remotes)).await?;
+                    catalog.refresh(what, done).await?;
+                    continue;
+                }
+                () = catalog.overdue() => {
+                    catalog.read_overdue().await?;
+                    continue;
+                }
             };
             match event {
-                Some(Event::Ready { .. }) => {
+                Some(Event::Ready { component }) => {
                     let Series {
                         attempts, since, ..
                     } = series;
                     info!(attempts, after = ?since.elapsed(), "connected to Home Assistant");
                     usable = true;
-                    current.set(client.clone());
+                    current.set(client.clone(), refresh.clone());
                     link.connected().await;
+                    catalog.start(component).await?;
                 }
                 Some(Event::Ended(EndReason::Unauthorized)) => {
                     return Err(ConnectError::Unauthorized(
@@ -213,11 +280,27 @@ impl Connector {
                     let reason = format!("{reason} (attempt {attempts}, after {since:?})");
                     return Err(ConnectError::Unreachable(reason));
                 }
-                // Entities, from here on: with the change `entity-catalog`.
-                Some(_) => {}
+                Some(Event::ComponentFound) => catalog.start(true).await?,
+                Some(Event::States { key, states }) => catalog.states(key, states).await?,
+                Some(Event::StateChanged { entity, .. }) => catalog.changed(entity).await?,
+                Some(Event::Removed { entity_id }) => catalog.removed(&entity_id).await?,
+                Some(Event::ComponentEntities(states)) => catalog.chosen(&states).await?,
+                // A replaced request for states is one the catalog has replaced itself.
+                Some(
+                    Event::Authenticated { .. }
+                    | Event::StatesReplaced { .. }
+                    | Event::Subscription { .. },
+                ) => {}
                 None => return Err(ConnectError::Unreachable("the client is gone".to_owned())),
             }
         }
+    }
+
+    /// What is known of the Remote now.
+    fn remote(&self, remotes: &Remotes) -> RemoteView {
+        let mut remote = self.remote.lock().unwrap_or_else(PoisonError::into_inner);
+        remote.update(&remotes.get());
+        remote.clone()
     }
 
     fn series(&self) -> MutexGuard<'_, Option<Series>> {
@@ -225,23 +308,30 @@ impl Connector {
     }
 }
 
-/// The client that commands go to. There is none as soon as this is dropped, also when the SDK ends
-/// the connect function.
-struct Current<'a>(&'a watch::Sender<Option<HaClient>>);
+/// The connection that commands and requests of a Remote go to. There is none as soon as this is
+/// dropped, also when the SDK ends the connect function.
+struct Current<'a>(&'a Connector);
 
 impl Current<'_> {
-    fn set(&self, client: HaClient) {
-        self.0.send_replace(Some(client));
+    fn set(&self, client: HaClient, refresh: mpsc::Sender<Refresh>) {
+        self.0.current.send_replace(Some(client));
+        self.0.refresh.send_replace(Some(refresh));
     }
 }
 
 impl Drop for Current<'_> {
     fn drop(&mut self) {
-        self.0.send_replace(None);
+        self.0.current.send_replace(None);
+        self.0.refresh.send_replace(None);
     }
 }
 
-fn config(access: &Access, settings: &Settings, options: ConnectionOptions) -> Config {
+fn config(
+    access: &Access,
+    settings: &Settings,
+    options: ConnectionOptions,
+    remote: &RemoteView,
+) -> Config {
     let connection = &settings.connection;
     let limit = connection
         .request_timeout
@@ -260,9 +350,8 @@ fn config(access: &Access, settings: &Settings, options: ConnectionOptions) -> C
             Duration::from_secs(heartbeat.timeout_sec),
             heartbeat.ping_frames,
         ),
-        // Of the Remote, for the component of Home Assistant: with the change `entity-catalog`.
-        remote_name: String::new(),
-        subscribed_entities: Vec::new(),
+        remote_name: remote.name.clone(),
+        subscribed_entities: remote.used.clone(),
         driver_version: APP_VERSION.to_owned(),
         trace_incoming: options.trace_incoming,
         trace_outgoing: options.trace_outgoing,
@@ -324,7 +413,12 @@ mod tests {
             max_frame_size_kb: 2,
             ..ConnectionSettings::default()
         });
-        let config = config(&access, &settings, ConnectionOptions::default());
+        let config = config(
+            &access,
+            &settings,
+            ConnectionOptions::default(),
+            &RemoteView::default(),
+        );
         assert_eq!(config.url, "wss://ha.example.com/api/websocket");
         assert_eq!(config.token, AccessToken::new("secret"));
         assert_eq!(config.connect_timeout, Duration::from_secs(15));
@@ -340,7 +434,12 @@ mod tests {
             max_frame_size_kb: u64::MAX,
             ..ConnectionSettings::default()
         });
-        let config = config(&access, &settings, ConnectionOptions::default());
+        let config = config(
+            &access,
+            &settings,
+            ConnectionOptions::default(),
+            &RemoteView::default(),
+        );
         assert_eq!(config.connect_timeout, Duration::from_secs(20));
         assert_eq!(config.max_message_size, usize::MAX);
     }
@@ -352,7 +451,13 @@ mod tests {
                 disable_cert_validation: setting,
                 ..ConnectionSettings::default()
             });
-            config(&access, &settings, options("", variable)).accept_invalid_certs
+            config(
+                &access,
+                &settings,
+                options("", variable),
+                &RemoteView::default(),
+            )
+            .accept_invalid_certs
         };
         assert!(!unchecked(false, "false"));
         assert!(!unchecked(false, "yes"));
