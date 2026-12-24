@@ -51,6 +51,7 @@ With that out of the way, here's the process of creating a pull request and maki
       change the simulation first.
     - The connection to Home Assistant is in [crates/ha-client](crates/ha-client). Its module `core` decides
       everything and has no input or output of its own: test its rules, above all those of time, there.
+    - Test what the driver decides, not what the SDK does.
 
 4. Make sure your changes make the lints pass:
     ```shell
@@ -73,7 +74,7 @@ With that out of the way, here's the process of creating a pull request and maki
     ```shell
     cargo install --locked cargo-deny@0.22.3 cargo-about@0.9.2
     cargo deny --locked check
-    cargo about generate --locked --fail -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
+    cargo about generate --locked --fail --features mdns -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
     ```
 
     - A refused license: look for another crate first. A license that allows shipping the driver on the Remote can be

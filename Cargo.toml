@@ -10,6 +10,8 @@ members = [
     "crates/ha-client",
     # A simulated Home Assistant, for tests only.
     "crates/fake-ha",
+    # The test tools ha-test and voice-command.
+    "crates/ha-tools",
 ]
 
 [workspace.package]
@@ -22,7 +24,9 @@ publish = false
 # The dependencies of the new crates; crates/legacy names its own.
 [workspace.dependencies]
 bytes = "1"
+clap = { version = "4", features = ["derive"] }
 futures-util = { version = "0.3", default-features = false }
+hound = "3.5"
 log = "0.4"
 rcgen = { version = "0.14", default-features = false }
 rustls = { version = "0.23", default-features = false }
@@ -38,8 +42,8 @@ url = "2"
 # The WebSocket transport, also used by crates/legacy in its version for Actix.
 ucr-ws-client = { git = "https://github.com/unfoldedcircle/ucr-ws-client", tag = "v0.4.0", default-features = false }
 # The SDK, pinned to a revision while it is unreleased (ADR 0002). Both crates together.
-ucr-integration = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "83204ade945b4c4feb00f9035e9667121b56d50a" }
-ucr-integration-testing = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "83204ade945b4c4feb00f9035e9667121b56d50a" }
+ucr-integration = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "8720b135af1c7f1f2d40b4ae9ccb4bfe423cf87e", default-features = false }
+ucr-integration-testing = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "8720b135af1c7f1f2d40b4ae9ccb4bfe423cf87e" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

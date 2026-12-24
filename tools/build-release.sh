@@ -10,6 +10,9 @@
 set -eu
 
 cpu=${1:-}
+# Every executable advertises itself on the network, but not the one for the Remote.
+features=--features=mdns
+[ "$cpu" != cortex-a55 ] || features=
 # Debian 12; must have the version of rust-toolchain.toml.
 image=rust:1.98.1-bookworm@sha256:93ce27a88655056a51dbdd8f5f2d7ddc071c7b0070fb288a37b5a285fc83971e
 # The C library of Debian 12 is newer, but nothing of it may be needed: raise this only with the
@@ -33,7 +36,8 @@ mkdir -p "$dir"
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -w /src \
     -e CARGO_HOME="/src/$dir/cargo" -e CARGO_TARGET_DIR="/src/$dir" -e CARGO_TERM_COLOR \
     -e RUSTUP_TOOLCHAIN="$channel" -e RUSTFLAGS="${cpu:+-C target-cpu=$cpu}" \
-    "$image" sh -c 'cargo clean --release -p intg-hass && cargo build --locked --release -p intg-hass' >&2
+    -e FEATURES="$features" \
+    "$image" sh -c 'cargo clean --release -p intg-hass && cargo build --locked --release -p intg-hass $FEATURES' >&2
 exe=$dir/release/intg-hass
 
 glibc=$(objdump -T "$exe" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)

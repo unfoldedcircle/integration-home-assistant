@@ -17,8 +17,8 @@ When using the 3rd party [Unfolded Circle for Home Assistant component](https://
 the connection parameters are automatically configured, and you don't need to manually set an access token.
 
 The integration implements the Remote Two [Integration-API](https://github.com/unfoldedcircle/core-api) which
-communicates with JSON messages over WebSocket. The WebSocket server and client uses [Actix Web](https://actix.rs/)
-with the Actix actor system for internal service communication.
+communicates with JSON messages over WebSocket. It is written in Rust with the Unfolded Circle
+[Rust integration SDK](https://github.com/unfoldedcircle/integration-rust-sdk).
 
 ## Supported Home Assistant entities
 
@@ -134,12 +134,8 @@ HA number, input number and counter entities are mapped to the Remote number ent
     `set_value`. Quickly repeated commands are accumulated until Home Assistant reports the new value, for up to
     2 seconds after a command.
 
-Limitations:
-
-- The value range of the entity is read when the Remote loads the available entities. If the range of a HA entity
-  changes later, for example when reconfiguring an input number helper or changing a unit, the Remote uses the new range
-  after the next entity reload. Commands are always processed with the current value range from Home Assistant.
-  - Planned: send the updated entity definition with the `entity_available` event, once it is supported by the Remote.
+If the value range of a HA entity changes, for example when reconfiguring an input number helper or changing a unit, the
+updated entity is sent to the Remote. Commands are always processed with the current value range from Home Assistant.
 
 ## Home Assistant Assist
 
@@ -180,158 +176,115 @@ See [Docker image](./docker/README.md) for more information.
 
 ### Configuration
 
-- Optional read-only configuration file to override defaults: [configuration.yaml](crates/legacy/configuration.yaml)
-- User provided Home Integration server settings are written to `$UC_CONFIG_HOME/$UC_USER_CFG_FILENAME`
-  once the driver setup flow is run.
+The Home Assistant server settings of the driver setup are written to `$UC_CONFIG_HOME/$UC_USER_CFG_FILENAME`.
 
-Configuration file handling uses the Rust Crate [config](https://docs.rs/config/latest/config/#) which allows
-loading configuration values from multiple sources and overwrite default values.
+All other settings are environment variables. None of them is required.
 
-The configuration values can be overwritten with ENV variables.
-
-- Keys containing `_` cannot be overridden. E.g. `websocket.heartbeat.interval_sec`.
-- ENV prefix: `UC_`
-  - Example: `integration.interface` configuration setting: `UC_INTEGRATION_INTERFACE=127.0.0.1`
-
-#### Environment Variables
-
-The following environment variables exist in addition to the configuration file:
-
-| Variable                     | Values               | Description                                                                                                 |
-|------------------------------|----------------------|-------------------------------------------------------------------------------------------------------------|
+| Variable                     | Values               | Description |
+|------------------------------|----------------------|-------------|
+| UC_INTEGRATION_INTERFACE     | _IP address_         | The address to listen on. A host name such as `localhost` isn't supported.<br>Default: `0.0.0.0`, all IPv4 interfaces |
+| UC_INTEGRATION_HTTP_PORT     | _port_               | The port to listen on.<br>Default: `8000` |
+| UC_INTEGRATION_WEBSOCKET_TOKEN | _token_            | Token a Remote must authenticate with, for an [external integration](#external-integration).<br>Default: every Remote is accepted |
 | UC_CONFIG_HOME               | _directory path_     | Configuration directory to save the user configuration from the driver setup.<br>Default: current directory |
-| UC_DISABLE_MDNS_PUBLISH      | `true` / `1`         | Disables mDNS service advertisement. Any other value doesn't disable it.<br>Default: not disabled          |
-| UC_USER_CFG_FILENAME         | _filename_           | JSON configuration filename for the user settings.<br>Default: `home-assistant.json`                        |
+| UC_USER_CFG_FILENAME         | _filename_           | JSON configuration filename for the user settings.<br>Default: `home-assistant.json` |
+| UC_HASS_URL                  | _URL_                | Home Assistant WebSocket API URL. Used instead of the one from the driver setup. |
+| UC_HASS_TOKEN                | _token_              | Home Assistant long-lived access token. Used instead of the one from the driver setup. |
 | UC_DISABLE_CERT_VERIFICATION | `true` / `1`         | Disables certificate verification for the Home Assistant WS connection. Any other value doesn't disable it.<br>Default: not disabled |
-| UC_API_MSG_TRACING           | `all` / `in` / `out` | Enables incoming and outgoing WS Core-API message tracing<br>Default: no tracing                            |
-| UC_HASS_MSG_TRACING          | `all` / `in` / `out` | Enables incoming and outgoing Home Assistant WS message tracing<br>Default: no tracing                      |
-| UC_SETUP_TIMEOUT             | _seconds_            | Driver setup flow timeout. `0` disables the timeout for an unlimited setup duration.<br>Default: `300`      |
+| UC_SETUP_TIMEOUT             | _seconds_            | Driver setup flow timeout. `0` disables the timeout for an unlimited setup duration.<br>Default: `300` |
+| UC_DISABLE_MDNS_PUBLISH      | `true` / `1`         | Disables mDNS service advertisement. Any other value doesn't disable it.<br>Default: not disabled |
+| UC_MDNS_LOCAL_HOSTNAME       | _host name_          | Host name of the mDNS advertisement, see [external integration](#external-integration).<br>Default: `hass.local` |
+| RUST_LOG                     | _log filter_         | Log level, also for each part of the driver, e.g. `info,intg_hass=debug`.<br>Default: `info` |
+| UC_LOG_LEVEL                 | `trace` / `debug` / `info` / `warn` / `error` | Log level if `RUST_LOG` isn't set. |
+| UC_API_MSG_TRACING           | `all` / `in` / `out` | Enables incoming and outgoing WS Integration-API message tracing. Requires log level `debug`.<br>Default: no tracing |
+| UC_HASS_MSG_TRACING          | `all` / `in` / `out` | Enables incoming and outgoing Home Assistant WS message tracing. Requires log level `debug`.<br>Default: no tracing |
 
-⚠️ Message tracing is for debugging only: the messages are written to the log as they are sent and received,
-including secrets. The Core-API tracing shows the values entered in the driver setup, for example the Home Assistant
-access token.
+Access tokens and the values entered in the driver setup are not written to the log, also not with message tracing. The
+traced messages contain the names and states of the entities.
 
 On the Unfolded Remote device, the integration is configured for the embedded runtime environment with several environment
 variables. Mainly `UC_DISABLE_MDNS_PUBLISH=true`, `UC_CONFIG_HOME` and some `UC_INTEGRATION_*` to listen on the local
 interface only.
 
+### External integration
+
+The integration can run on another host, for example for a second Home Assistant server, with the
+[container image](./docker/README.md) or the `Linux-x64` archive of a
+[release](https://github.com/unfoldedcircle/integration-home-assistant/releases).
+
+- The integration is advertised in the local network with mDNS, and the Remote connects to the advertised host name.
+  If more than one integration runs in the same network, set a different `UC_MDNS_LOCAL_HOSTNAME` for each, for example
+  `hass-office.local`. Otherwise, the host names can change after a restart.
+- Every device in the network can connect to the integration. Set `UC_INTEGRATION_WEBSOCKET_TOKEN` to require a token, and
+  enter the same token when adding the integration on the Remote.
+- Only plain WebSocket connections (`ws://`) are supported. Use a reverse proxy for `wss://`.
+
 ## How to Build and Run
 
 If you don't have Rust installed yet: <https://www.rust-lang.org/tools/install>
 
-The repository is a Cargo workspace. The driver is the package `uc-intg-hass` in [crates/legacy](crates/legacy). It
-moves to the [Rust integration SDK](https://github.com/unfoldedcircle/integration-rust-sdk) in this workspace, see the
-[migration plan](docs/sdk-migration/PLAN.md).
-
-### Build
-
-Without mDNS advertisement support:
+The repository is a Cargo workspace. The driver is the package `intg-hass` in [crates/intg-hass](crates/intg-hass). The
+released driver, which it replaces, is in [crates/legacy](crates/legacy) until the
+[migration](docs/sdk-migration/PLAN.md) is finished.
 
 ```shell
-cargo build -p uc-intg-hass
+cargo build -p intg-hass
 ```
-
-With [zeroconf](https://crates.io/crates/zeroconf) library, wrapping underlying ZeroConf/mDNS implementations such as
-Bonjour on macOS or Avahi on Linux:
-```shell
-cargo build -p uc-intg-hass --features zeroconf
-```
-
-With pure Rust [mdns-sd](https://crates.io/crates/mdns-sd) library:
-
-⚠️ Use at own risk, this library can cause package flooding with Apple devices in the same network!
-
-```shell
-cargo build -p uc-intg-hass --features mdns-sd
-```
-This will run on any platform, but with limited functionality (no IPv6 support) and potential incompatibilities.
-
-### Run
 
 To start the integration driver:
+
 ```shell
-cargo run -p uc-intg-hass
+cargo run -p intg-hass
 ```
 
-## Home Assistant WebSocket API test tool
+The mDNS advertisement is an optional feature: add `--features mdns` to build it in. It is included in the container
+image and the `Linux-x64` archive, but not in the integration on the Remote.
 
-The [bin/ha_test.rs](crates/legacy/src/bin/ha_test.rs) tool is a simple CLI tool to test the Home Assistant WebSocket API connectivity
-with the exact same code & logic as the HA integration for Remote Two/3.
+[tools/build-release.sh](tools/build-release.sh) builds the release executable in a container. It requires Docker.
 
-The main purpose of this tool is to troubleshoot connectivity issues from a PC. Linux and Windows x86 binaries
-are automatically built with a GitHub action and attached to [GitHub releases](https://github.com/unfoldedcircle/integration-home-assistant/releases).
+## Test tools
 
-### Functionality
+`ha-test` and `voice-command` are CLI tools to troubleshoot the connection to Home Assistant from a PC. They run the
+integration driver with a simulated Remote, therefore they use the exact same code & logic as the integration on the
+Remote. The source code is in [crates/ha-tools](crates/ha-tools).
+
+Linux and Windows x86 binaries are automatically built with a GitHub action and attached to
+[GitHub releases](https://github.com/unfoldedcircle/integration-home-assistant/releases). On other systems they can be
+built from source with `cargo build --release -p ha-tools`, as `sdk-ha-test` and `sdk-voice-command`.
+
+The debug log including HA message communication is printed to the console. Both tools exit when they are done, at the
+latest after 30 seconds. The exit code is `0` if everything worked, otherwise `1`.
+
+### Parameters
+
+The HA WebSocket URL and the long-lived access token can either be provided in a `home-assistant.json` file in the
+current directory (see [home-assistant.json](crates/ha-tools/home-assistant.json) template), or through command line
+parameters. The default URL is `ws://homeassistant.local:8123/api/websocket`.
+
+| Parameter                    | Description                                                                                         |
+|------------------------------|-----------------------------------------------------------------------------------------------------|
+| `-u`, `--url`                | Home Assistant WebSocket API URL (overrides home-assistant.json)                                    |
+| `-t`, `--token`              | Home Assistant long-lived access token (overrides home-assistant.json)                              |
+| `--disable-cert-validation`  | Disable SSL certificate verification (overrides home-assistant.json)                                |
+| `-c`, `--connection-timeout` | TCP connection timeout in seconds (overrides home-assistant.json)                                   |
+| `-r`, `--request-timeout`    | Request timeout in seconds (overrides home-assistant.json)                                          |
+| `--trace`, `--trace-level`   | Message tracing for HA server communication: `in`, `out`, `all` (default), `none`                   |
+| `-a`, `--audio-file`         | `voice-command` only: WAV file containing the voice command. Default: `voice_command.wav`           |
+| `-s`, `--speech-response`    | `voice-command` only: request a speech response from the Assist pipeline                            |
+
+### ha-test
 
 1. Connect to the HA server and authenticate with the token
 2. Subscribe to entity state events: `subscribe_events`
 3. Request the entity states: `get_states`
-4. Disconnect
+4. Print the entities, as the Remote gets them
+5. Disconnect
 
-The debug log including HA message communication is printed to the console.
-
-### Required parameters
-
-- HA long-lived access token.
-- HA WebSocket URL. Default if not provided: `ws://homeassistant.local:8123/api/websocket`
-
-The configuration can either be provided in a `home-assistant.json` file in the current directory
-(see [home-assistant.json](crates/legacy/resources/home-assistant.json) template), or through command line parameters.
-
-
-### Usage
-
-```
-./ha-test --help
-Home Assistant server communication test
-
-Usage: ha-test [OPTIONS]
-
-Options:
-  -u <url>                       Home Assistant WebSocket API URL (overrides home-assistant.json)
-      --disable-cert-validation  Disable SSL certificate verification (overrides home-assistant.json)
-  -t <token>                     Home Assistant long lived access token (overrides home-assistant.json)
-  -c <connection_timeout>        TCP connection timeout in seconds (overrides home-assistant.json)
-  -r <request_timeout>           Request timeout in seconds (overrides home-assistant.json)
-      --trace <MESSAGES>         Message tracing for HA server communication
-                                 [default: all] [possible values: in, out, all, none]
-  -h, --help                     Print help
-  -V, --version                  Print version
-```
-
-## Home Assistant voice command test tool
-
-The [bin/voice_command.rs](crates/legacy/src/bin/voice_command.rs) tool is a CLI tool to test a voice command with a
-[Home Assistant Assist](#home-assistant-assist) pipeline, with the same code & logic as the HA integration for
-Remote Two/3. It is built with the `audio` feature, and attached to the
-[GitHub releases](https://github.com/unfoldedcircle/integration-home-assistant/releases) together with the `ha-test`
-tool.
-
-### Functionality
+### voice-command
 
 1. Connect to the HA server and authenticate with the token
-2. Start an Assist pipeline run for the voice assistant entity
+2. Start a run of the preferred [Home Assistant Assist](#home-assistant-assist) pipeline
 3. Send the audio of a WAV file as voice command. The file must be mono, 8 or 16 kHz, 16-bit signed PCM.
-4. Log the events of the Assist pipeline, for example the recognized text and the response
-
-The debug log including HA message communication is printed to the console. The tool exits when the Assist pipeline
-has finished, at the latest after 30 seconds.
-
-### Parameters
-
-The HA WebSocket URL and the long-lived access token are provided as for the `ha-test` tool: in a
-`home-assistant.json` file in the current directory, or through command line parameters.
-
-| Parameter                     | Description                                                                 |
-|-------------------------------|-----------------------------------------------------------------------------|
-| `-u`, `--url`                 | Home Assistant WebSocket API URL (overrides home-assistant.json)             |
-| `-t`, `--token`               | Home Assistant long-lived access token (overrides home-assistant.json)      |
-| `-a`, `--audio-file`          | WAV file containing the voice command. Default: `voice_command.wav`          |
-| `-s`, `--speech-response`     | Request a speech response from the Assist pipeline                          |
-| `--disable-cert-validation`   | Disable SSL certificate verification (overrides home-assistant.json)        |
-| `-c`, `--connection-timeout`  | TCP connection timeout in seconds (overrides home-assistant.json)           |
-| `-r`, `--request-timeout`     | Request timeout in seconds (overrides home-assistant.json)                  |
-| `--trace-level`               | Message tracing for HA server communication: `in`, `out`, `all` (default), `none` |
+4. Print the events the Remote gets, for example the recognized text and the response
 
 ## Contributing
 
@@ -352,5 +305,5 @@ See the [LICENSE](LICENSE) file for details.
 
 ### Project dependencies
 
-The third-party software in the driver on the Rust integration SDK is listed with its licenses in
+The third-party software in the driver is listed with its licenses in
 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). See [CONTRIBUTING.md](CONTRIBUTING.md) for how the list is generated.

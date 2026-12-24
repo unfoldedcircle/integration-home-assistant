@@ -1,6 +1,6 @@
 # Checks and builds every change of the move to the Rust integration SDK on the branch sdk-migration.
-# A tag v0.30.0-alpha.N, -beta.N or -rc.N on it also creates a pre-release with the driver archives
-# and the container image of that version (ADR 0004). It never publishes a release, and never touches
+# A tag v0.30.0-alpha.N, -beta.N or -rc.N on it also creates a pre-release with the driver archives,
+# the test tools and the container image of that version (ADR 0004). It never publishes a release, and never touches
 # the newest release or the newest image: those come from main until the cutover.
 #
 # The scripts in tools/ do the work, so each step can be run on a computer as well.
@@ -116,7 +116,7 @@ jobs:
 
       - name: The list of third-party licenses is up to date
         run: |
-          cargo about generate --locked --fail -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
+          cargo about generate --locked --fail --features mdns -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
           git diff --exit-code -- THIRD-PARTY-LICENSES.md
 
   advisories:
@@ -196,6 +196,66 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  tools:
+    name: Test tools ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu runner, so the tools run with an older C library as well.
+          - target: Linux-x64
+            runner: ubuntu-22.04
+            exe: ""
+            archive: ha-test_Linux-x64.tar.gz
+          - target: Windows-x64
+            runner: windows-2022
+            exe: .exe
+            archive: ha-test_Windows-x64.zip
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # History and tags, for the version of the build.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: setup
+        uses: ./.github/actions/rust-setup
+        with:
+          build: tools
+
+      - name: Release build
+        run: cargo build --locked --release -p ha-tools
+
+      - name: Package
+        env:
+          EXE: ${{ matrix.exe }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          mkdir dist
+          cp "target/release/sdk-ha-test$EXE" "dist/ha-test$EXE"
+          cp "target/release/sdk-voice-command$EXE" "dist/voice-command$EXE"
+          cp crates/ha-tools/home-assistant.json dist/
+          "dist/ha-test$EXE" --version
+          "dist/voice-command$EXE" --version
+          cd dist
+          case "$ARCHIVE" in
+            *.zip) 7z a -bso0 "../$ARCHIVE" -- * ;;
+            *) tar -czf "../$ARCHIVE" -- * ;;
+          esac
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ha-test-${{ matrix.target }}
+          path: ${{ matrix.archive }}
+          if-no-files-found: error
+          retention-days: 3
+
   image:
     name: Docker image ${{ matrix.arch }}
     needs: driver
@@ -241,7 +301,7 @@ jobs:
   pre-release:
     name: GitHub pre-release and Docker image
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [ tag, check, dependencies, advisories, driver, image ]
+    needs: [ tag, check, dependencies, advisories, driver, tools, image ]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -259,6 +319,13 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: "uc-intg-hass-${{ github.ref_name }}-*"
+          path: dist
+          merge-multiple: true
+
+      - name: Download the test tools
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "ha-test-*"
           path: dist
           merge-multiple: true
 
@@ -286,9 +353,9 @@ jobs:
       - name: Create hashes
         working-directory: dist
         run: |
-          for filename in *.tar.gz; do echo "sha256  $(sha256sum "$filename")" >> uc-intg-hass.hash; done
+          for filename in *.tar.gz *.zip; do echo "sha256  $(sha256sum "$filename")" >> uc-intg-hass.hash; done
           cat uc-intg-hass.hash
-          [ "$(ls)" = "$(printf '%s\n' "uc-intg-hass-$GITHUB_REF_NAME-Linux-x64.tar.gz" "uc-intg-hass-$GITHUB_REF_NAME-UCR2.tar.gz" uc-intg-hass.hash)" ] \
+          [ "$(ls)" = "$(printf '%s\n' ha-test_Linux-x64.tar.gz ha-test_Windows-x64.zip "uc-intg-hass-$GITHUB_REF_NAME-Linux-x64.tar.gz" "uc-intg-hass-$GITHUB_REF_NAME-UCR2.tar.gz" uc-intg-hass.hash)" ] \
             || { echo "::error::Unexpected files for the release"; ls -l; exit 1; }
 
       - name: Log in to Docker Hub
@@ -319,6 +386,6 @@ jobs:
             --prerelease \
             --latest=false \
             --title "$GITHUB_REF_NAME" \
-            --notes "Test version of the driver on the Rust integration SDK. It does not have all functions of the released driver yet, see the [migration plan](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/sdk-migration/PLAN.md)." \
+            --notes "Test version of the driver on the Rust integration SDK, see the [migration plan](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/sdk-migration/PLAN.md)." \
             ${previous:+--notes-start-tag "$previous"} \
             --generate-notes

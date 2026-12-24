@@ -1,5 +1,5 @@
 # The list of the third-party software in the driver on the SDK (cargo about). Generate it with
-#   cargo about generate --locked -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
+#   cargo about generate --locked --features mdns -m crates/intg-hass/Cargo.toml -o THIRD-PARTY-LICENSES.md about.hbs
 # The accepted licences are the same as in deny.toml.
 accepted = [
     "Apache-2.0",

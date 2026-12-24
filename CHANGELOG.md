@@ -9,14 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 _Changes in the next release_
 
 ### Added
+- An external integration can require a token of the Remote: `UC_INTEGRATION_WEBSOCKET_TOKEN`.
 - Cover entities: the Home Assistant device classes `door`, `gate` and `window` are passed on to the Remote. They were offered as a cover without a device class.
 - Driver setup: the address and the access token are checked with a login to Home Assistant before they are stored. If it
   fails, the page is shown again with the reason. The settings can then be saved without a connection, e.g. while Home
   Assistant is off.
+- The test tools `ha-test` and `voice-command` exit when they are done instead of after 30 seconds, and with an error code
+  if something failed.
 - Driver setup: texts and error messages in Danish, Dutch, Finnish, Hungarian, Italian, Norwegian, Polish, Portuguese,
   Slovak, Spanish and Swedish, and the missing ones in German and French.
 
 ### Fixed
+- The mDNS advertisement of an external integration failed on most systems with `Error publishing mDNS service`.
 - The `action` parameter of the media-player `play_media` command was ignored: "play next" and "add to queue" didn't enqueue the media item.
 - An installation that was set up with driver version 0.2.0 to 0.5.0 gave up after 100 failed reconnect attempts to Home Assistant: the setup of these versions stored their default of 100 attempts. Stored 100 reconnect attempts are now read as unlimited, the default since version 0.5.1.
 - The values a user enters in the driver setup, including the Home Assistant access token, are no longer written to the log with the log level `debug`.
@@ -66,6 +70,14 @@ _Changes in the next release_
   no longer has a shell.
 - The read-only configuration file `configuration.yaml` is no longer read, neither from the working directory nor with
   the option `-c`. The option is still accepted.
+- **Breaking change** for an external integration: secure WebSocket connections (`wss`) of the Remote are no longer
+  supported. The variables `UC_INTEGRATION_HTTP_ENABLED`, `UC_INTEGRATION_HTTPS_ENABLED` and
+  `UC_INTEGRATION_HTTPS_PORT` have no effect. Use a reverse proxy instead.
+- At most 10 connections of Remotes are accepted at the same time.
+- The log is written to the standard output, or to the systemd journal. In the variable `RUST_LOG` the driver is called
+  `intg_hass` instead of `uc_intg_hass`. The log level can also be set with `UC_LOG_LEVEL`.
+- Message tracing with `UC_API_MSG_TRACING` no longer shows access tokens and the values entered in the driver setup.
+- The build features `zeroconf` and `mdns-sd` for the mDNS advertisement are replaced by the feature `mdns`.
 - The environment variable `UC_INTEGRATION_INTERFACE` takes an IP address only. With a host name such as `localhost`
   the driver ends with an error: use `127.0.0.1`.
 - The test tools `ha-test` and `voice-command` are no longer built for macOS: the GitHub macOS runners are unreliable. They can still be built from source.

@@ -14,7 +14,6 @@ FROM gcr.io/distroless/cc-debian12@sha256:e5d81ddde149641e2a9ba55be4545bc125c67d
 ARG TARGETARCH
 
 EXPOSE 8000
-EXPOSE 9443
 
 ENV UC_CONFIG_HOME=/config
 
