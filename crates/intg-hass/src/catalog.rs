@@ -21,6 +21,7 @@ use ucr_integration::{RemoteInfo, Subscribed};
 
 use crate::display::{self, Display};
 use crate::entities::{self, Commands, Offered};
+use crate::voice::{ASSISTANT, Pipelines, Voice};
 
 /// How long the first list waits for the name of the Remote, which the component of Home Assistant
 /// needs. A Remote tells it right after it has connected.
@@ -106,11 +107,17 @@ enum Then {
     Whole,
 }
 
-/// The display information is being read.
+/// What is read before the states. `None` if it cannot be read.
+pub(crate) struct Info {
+    display: Option<Display>,
+    pipelines: Option<Pipelines>,
+}
+
+/// The display information and the Assist pipelines are being read.
 struct Fetch {
     language: String,
     then: Then,
-    display: Pin<Box<dyn Future<Output = Option<Display>> + Send>>,
+    info: Pin<Box<dyn Future<Output = Info> + Send>>,
 }
 
 /// A request for the states that Home Assistant has not answered yet.
@@ -124,19 +131,21 @@ pub(crate) enum Step {
     /// The whole list is to be asked for: the Remote has not told its name, or Home Assistant has not
     /// answered.
     Overdue,
-    /// The display information is read, or cannot be.
-    Displayed(Option<Display>),
+    /// The display information and the pipelines are read, or cannot be.
+    Informed(Info),
 }
 
 pub(crate) struct Catalog<'a> {
     hub: HubHandle,
     commands: Commands,
+    voice: Voice,
     client: HaClient,
     remote: RemoteView,
     /// Whether the states come from the component.
     component: bool,
     /// How the sensors are displayed.
     display: &'a mut Display,
+    pipelines: &'a mut Pipelines,
     /// The whole list has to be read again before it is given to a Remote: it was converted with other
     /// display information, or the state of an entity has become empty.
     outdated: bool,
@@ -167,17 +176,20 @@ impl<'a> Catalog<'a> {
     pub(crate) fn new(
         hub: HubHandle,
         commands: Commands,
+        voice: Voice,
         client: HaClient,
         remote: RemoteView,
-        display: &'a mut Display,
+        (display, pipelines): (&'a mut Display, &'a mut Pipelines),
     ) -> Self {
         Self {
             hub,
             commands,
+            voice,
             client,
             remote,
             component: false,
             display,
+            pipelines,
             outdated: false,
             fetch: None,
             reading: None,
@@ -214,14 +226,14 @@ impl<'a> Catalog<'a> {
                 None => std::future::pending().await,
             }
         };
-        let displayed = async {
+        let informed = async {
             match &mut self.fetch {
-                Some(fetch) => fetch.display.as_mut().await,
+                Some(fetch) => fetch.info.as_mut().await,
                 None => std::future::pending().await,
             }
         };
         tokio::select! {
-            display = displayed => Step::Displayed(display),
+            info = informed => Step::Informed(info),
             () = overdue => Step::Overdue,
         }
     }
@@ -235,7 +247,7 @@ impl<'a> Catalog<'a> {
                 self.read(Then::Whole);
                 Ok(())
             }
-            Step::Displayed(display) => self.displayed(display).await,
+            Step::Informed(info) => self.informed(info).await,
         }
     }
 
@@ -285,21 +297,37 @@ impl<'a> Catalog<'a> {
         match &mut self.fetch {
             Some(fetch) if fetch.language == *language => fetch.then = then,
             fetch => {
-                let display = Display::read(self.client.clone(), language.clone());
+                let (client, asked) = (self.client.clone(), language.clone());
+                let info = async move {
+                    let pipelines = Pipelines::read(client.clone());
+                    let display = Display::read(client, asked);
+                    let (display, pipelines) = tokio::join!(display, pipelines);
+                    Info { display, pipelines }
+                };
                 *fetch = Some(Fetch {
                     language: language.clone(),
                     then,
-                    display: Box::pin(display),
+                    info: Box::pin(info),
                 });
             }
         }
     }
 
     /// The display information is there: asks for the states.
-    async fn displayed(&mut self, display: Option<Display>) -> Result<(), ConnectError> {
+    async fn informed(&mut self, info: Info) -> Result<(), ConnectError> {
         let Some(fetch) = self.fetch.take() else {
             return Ok(());
         };
+        let Info { display, pipelines } = info;
+        if let Some(pipelines) = pipelines
+            && pipelines != *self.pipelines
+        {
+            *self.pipelines = pipelines;
+            // Before that, it is in the first list.
+            if self.loaded {
+                self.assistant_changed().await?;
+            }
+        }
         if let Some(display) = display
             && display != *self.display
         {
@@ -319,6 +347,32 @@ impl<'a> Catalog<'a> {
         self.reading = Some(Reading { key, then });
         let entities = self.remote.asked();
         self.client.get_states(key, entities).await.or_else(ended)
+    }
+
+    /// The pipelines have changed: offers the voice assistant with them, or takes it back.
+    async fn assistant_changed(&mut self) -> Result<(), ConnectError> {
+        let mut list = self.hub.entity_list();
+        self.put_assistant(&mut list);
+        if !list.is_empty() {
+            return list.apply().await.map_err(failed);
+        }
+        match self.offered.remove(ASSISTANT) {
+            Some(offered) => offered.remove().await.map_err(failed),
+            None => Ok(()),
+        }
+    }
+
+    fn put_assistant(&mut self, list: &mut EntityList) {
+        let Some(assistant) = self.pipelines.entity(self.voice.name()) else {
+            return;
+        };
+        match list.put_voice_assistant(assistant, self.voice.clone()) {
+            Ok(offered) => {
+                let offered = Offered::VoiceAssistant(offered);
+                self.offered.insert(ASSISTANT.to_owned(), offered);
+            }
+            Err(error) => warn!(%error, "the voice assistant cannot be offered"),
+        }
     }
 
     /// Tells the requests of a Remote that wait.
@@ -369,7 +423,10 @@ impl<'a> Catalog<'a> {
             self.outdated = false;
             self.offered.clear();
         }
-        let list = self.list(&states);
+        let mut list = self.list(&states);
+        if whole {
+            self.put_assistant(&mut list);
+        }
         let (read, offered) = (states.len(), list.len());
         if whole {
             let entities = &self.offered;

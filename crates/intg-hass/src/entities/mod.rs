@@ -19,6 +19,7 @@ mod switch;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use ha_client::{EntityState, Fields, HaClient};
 use serde_json::Value;
@@ -29,7 +30,7 @@ use tracing::{info, warn};
 use ucr_integration::Error;
 use ucr_integration::entity::{
     Button, Climate, CommandError, Cover, Entity, EntityHandle, Light, MediaPlayer, NoCommands,
-    Number, Remote, Select, Sensor, Switch,
+    Number, Remote, Select, Sensor, Switch, VoiceAssistant,
 };
 use ucr_integration::hub::EntityList;
 use url::Url;
@@ -68,6 +69,7 @@ pub(crate) enum Offered {
     Select(EntityHandle<Select>),
     Sensor(EntityHandle<Sensor>),
     Switch(EntityHandle<Switch>),
+    VoiceAssistant(EntityHandle<VoiceAssistant>),
 }
 
 impl Offered {
@@ -84,6 +86,7 @@ impl Offered {
             Self::Select(entity) => entity.remove().await,
             Self::Sensor(entity) => entity.remove().await,
             Self::Switch(entity) => entity.remove().await,
+            Self::VoiceAssistant(entity) => entity.remove().await,
         }
     }
 }
@@ -238,7 +241,8 @@ impl Commands {
         self.kept().server = media::server(address);
     }
 
-    fn server(&self) -> String {
+    /// The address of Home Assistant for what a Remote loads itself.
+    pub(crate) fn server(&self) -> String {
         self.kept().server.clone()
     }
 
@@ -266,6 +270,14 @@ impl Commands {
         kept.color_temp_ranges.retain(|id, _| offered(id));
         kept.numbers.retain(|id, _| offered(id));
         kept.clock.retain(offered);
+    }
+
+    /// The client of a connection, once there is one. `None` if there is none in this time.
+    pub(crate) async fn connected(&self, limit: Duration) -> Option<HaClient> {
+        let mut client = watch::Receiver::clone(&self.client);
+        let connected = client.wait_for(Option::is_some);
+        let client = tokio::time::timeout(limit, connected).await.ok()?.ok()?;
+        client.clone()
     }
 
     /// The client of the connection of the moment.

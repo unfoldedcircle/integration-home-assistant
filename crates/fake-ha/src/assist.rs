@@ -25,6 +25,8 @@ pub(crate) struct Assist {
     /// The handlers for audio each connection has used.
     handlers: BTreeMap<usize, u8>,
     conversations: u64,
+    /// The end of the audio is not answered.
+    slow: bool,
 }
 
 /// An Assist pipeline.
@@ -207,6 +209,12 @@ impl FakeHa {
         self.state().assist.script = script;
     }
 
+    /// From now on the end of the audio is not answered, until [`end_speech`](Self::end_speech): a
+    /// speech recognition that takes its time.
+    pub fn take_time(&self) {
+        self.state().assist.slow = true;
+    }
+
     /// Every run so far.
     pub fn runs(&self) -> Vec<Run> {
         let state = self.state();
@@ -367,7 +375,9 @@ impl State {
         state.run.audio.extend_from_slice(audio);
         let state = state.clone();
         if audio.is_empty() {
-            self.answer_speech(&state);
+            if !self.assist.slow {
+                self.answer_speech(&state);
+            }
         } else if first {
             self.pipeline_event(&state.run, "stt-vad-start", &json!({"timestamp": 0}));
         }

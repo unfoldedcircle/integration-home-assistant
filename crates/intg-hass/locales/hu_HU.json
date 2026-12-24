@@ -50,5 +50,8 @@
       "heartbeat_order": "A heartbeat időkorlátjának hosszabbnak kell lennie az időközénél.",
       "reconnect_order": "A max. újracsatlakozási késleltetés nem lehet rövidebb a kezdetinél."
     }
+  },
+  "assist": {
+    "name": "Hangasszisztens (Assist)"
   }
 }

@@ -248,7 +248,14 @@ pub async fn tell_in(remote: &mut TestRemote, name: &str, language: &str) {
                 ("version", data)
             }
             Some("get_supported_entity_types") => {
-                let types = json!(["button", "switch", "sensor", "number", "webview"]);
+                let types = json!([
+                    "button",
+                    "switch",
+                    "sensor",
+                    "number",
+                    "voice_assistant",
+                    "webview"
+                ]);
                 ("supported_entity_types", types)
             }
             _ => ("localization_cfg", json!({"language_code": language})),

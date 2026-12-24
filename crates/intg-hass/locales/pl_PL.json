@@ -50,5 +50,8 @@
       "heartbeat_order": "Limit czasu heartbeat musi być dłuższy niż interwał heartbeat.",
       "reconnect_order": "Maks. opóźnienie ponownego łączenia nie może być krótsze niż początkowe."
     }
+  },
+  "assist": {
+    "name": "Asystent głosowy (Assist)"
   }
 }

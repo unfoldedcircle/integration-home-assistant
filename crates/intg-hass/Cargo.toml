@@ -11,6 +11,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes = { workspace = true }
 ha-client = { path = "../ha-client" }
 # Not used by the driver itself. The feature removes the trace records of every library that logs with
 # this crate: the WebSocket library writes each message there, also the one with the access token.

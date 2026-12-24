@@ -50,5 +50,8 @@
       "heartbeat_order": "Tidsavbruddet for heartbeat må være lengre enn heartbeat-intervallet.",
       "reconnect_order": "Maks. gjentilkoblingsforsinkelse kan ikke være kortere enn den første."
     }
+  },
+  "assist": {
+    "name": "Språkassistent (Assist)"
   }
 }

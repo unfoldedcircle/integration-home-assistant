@@ -50,8 +50,8 @@ When the connection to Home Assistant ends during a session, the driver SHALL en
 
 ### Requirement: A session that is given up cancels a run that still listens
 
-When the Remote of a session disconnects or starts another session, or the time limit is reached, the driver SHALL cancel the run in Home Assistant with `unsubscribe_events` if the audio has not ended yet. After the
-end of the audio it SHALL let the run go on.
+When the Remote of a session disconnects or starts another session, or the time limit is reached, the driver SHALL cancel the run in Home Assistant with `unsubscribe_events` if the user can still say something: before `voice_end`, and before Home
+Assistant has reported the end of the speech. After that it SHALL let the run go on.
 
 #### Scenario: Remote gone while the user speaks
 
@@ -79,13 +79,12 @@ When `voice_begin` names another audio format than the `voice_start` of its sess
 
 ### Requirement: The entity has a name, an icon and the state ON
 
-The entity `assist` SHALL have a name in each of the 15 languages of the driver, which `driver-setup` names, the icon `uc:microphone`, and the attribute `state` with the value `ON`, in the
-available entities and in the entity states. While Home Assistant cannot be reached, it is unavailable as every other entity.
+The entity `assist` SHALL have a name in each of the 15 languages of the driver, which `driver-setup` names, the icon `uc:microphone`, and in the entity states the attribute `state` with the value `ON`. While Home Assistant cannot be reached, it is unavailable as every other entity.
 
 #### Scenario: Entity of Assist
 
 - **GIVEN** Home Assistant has an Assist pipeline with a speech-to-text engine
-- **WHEN** a Remote asks for the available entities
+- **WHEN** a Remote asks for the available entities and then for the entity states
 - **THEN** the entity `assist` has an English name, the icon `uc:microphone` and the state `ON`
 
 ### Requirement: Each pipeline is a profile of the entity

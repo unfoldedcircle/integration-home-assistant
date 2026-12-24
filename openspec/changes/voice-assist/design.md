@@ -48,7 +48,7 @@ whose queue is full is given up with an error in the log: a run has about 15 eve
 - **`run-end`**: the session is finished. If there was no answer before (`intent-end`), the driver waits 1 second for an `error`, since that is how Home Assistant reports its time limit.
 - **`error`**: the session ends with it. The `run-end` that follows is not reported any more: an `error` ends the session on the Remote, and no `finished` follows it. VA-3.
 - **The Remote is gone, starts another session, or the time limit of the session is reached**: the SDK gives up the handler. As long as Home Assistant listens, the run is cancelled with `unsubscribe_events`: nobody will say the rest. Once the
-  audio has ended, the run goes on without the driver: the user has given a command, and Home Assistant carries it out as today. VA-2.
+  audio has ended, or Home Assistant has reported the end of the speech (`stt-vad-end`, `stt-end`), the run goes on without the driver: the user has given a command, and Home Assistant carries it out as today. VA-2.
 
 - Alternative for the first case: end the audio. Rejected: Home Assistant would carry out half a sentence.
 
@@ -83,6 +83,15 @@ Nothing is released by itself. Rollback is a revert.
 
 Verification: unit tests for the pipelines and the events; tests with the simulated Remote and `fake-ha` for whole sessions, each error, an abort in each phase and a lost connection; the entity of both drivers with a real server, read only; a
 recorded command with a real server, by the maintainers.
+
+## Results
+
+Checked on 2026-12-24:
+
+- **The entity of both drivers** with a real server that has three pipelines, read only: the same options, features, icon and state. The available entities have no attributes, as those of every other entity (`entity-catalog`).
+- **The name** has the languages of the released driver, such as `de`, and the variants of the catalogs, such as `de_CH`.
+- **Whole sessions** with the simulated Remote and `fake-ha`. No voice command was sent to a real server: that is left to the device checks.
+- **Audio before `run-start`** is kept by the SDK and passed on after it. A Remote sends none before `ready`.
 
 ## Open Questions
 

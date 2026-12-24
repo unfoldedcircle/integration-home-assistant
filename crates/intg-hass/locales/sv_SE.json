@@ -50,5 +50,8 @@
       "heartbeat_order": "Heartbeat-timeouten måste vara längre än heartbeat-intervallet.",
       "reconnect_order": "Max återanslutningsfördröjning får inte vara kortare än den första."
     }
+  },
+  "assist": {
+    "name": "Språkassistent (Assist)"
   }
 }

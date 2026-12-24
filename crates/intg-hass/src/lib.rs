@@ -4,7 +4,7 @@
 //! Home Assistant integration driver for the Unfolded Circle Remote Two and Remote 3, on the Rust
 //! integration SDK.
 //!
-//! It is set up and offers the entities of Home Assistant, but no voice assistant yet. The driver that is released
+//! It is set up, and offers the entities of Home Assistant and its voice assistant. The driver that is released
 //! is in `crates/legacy`, see `docs/sdk-migration/PLAN.md`.
 
 pub mod args;
@@ -15,12 +15,15 @@ mod entities;
 pub mod home_assistant;
 pub mod settings;
 mod setup;
+mod texts;
+mod voice;
 
 use ucr_integration::{DriverMetadata, Error, Integration, IntegrationBuilder};
 
 use home_assistant::{ConnectionOptions, HomeAssistant};
 use settings::{Settings, SettingsStore};
 use setup::Setup;
+use texts::Texts;
 
 /// The version of the build, from git: see `build.rs`.
 pub const APP_VERSION: &str = env!("APP_VERSION");
@@ -48,13 +51,15 @@ pub async fn start(
     settings: Settings,
     options: ConnectionOptions,
 ) -> Result<(Integration, HomeAssistant), Box<dyn std::error::Error + Send + Sync>> {
-    let setup = Setup::new()?;
+    let texts = Texts::new()?;
+    let setup = Setup::new(texts.setup());
+    let assistant = texts.assistant();
     let builder = builder
         .setup(setup.clone())
         .setup_timeout(setup::TIME_LIMIT);
     let integration = builder.bind().await?;
     let handle = integration.handle();
-    let home_assistant = HomeAssistant::start(&handle, store, settings, options).await?;
+    let home_assistant = HomeAssistant::start(&handle, store, settings, options, assistant).await?;
     setup.set(home_assistant.clone());
     Ok((integration, home_assistant))
 }

@@ -50,5 +50,8 @@
       "heartbeat_order": "Das Heartbeat Timeout muss länger sein als das Heartbeat Intervall.",
       "reconnect_order": "Die maximale Wiederverbindungsverzögerung darf nicht kürzer sein als die initiale."
     }
+  },
+  "assist": {
+    "name": "Sprachassistent (Assist)"
   }
 }

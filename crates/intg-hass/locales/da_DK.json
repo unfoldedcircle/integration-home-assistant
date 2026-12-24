@@ -50,5 +50,8 @@
       "heartbeat_order": "Heartbeat-timeout skal være længere end heartbeat-intervallet.",
       "reconnect_order": "Den maksimale genforbindelsesforsinkelse må ikke være kortere end den første."
     }
+  },
+  "assist": {
+    "name": "Stemmeassistent (Assist)"
   }
 }

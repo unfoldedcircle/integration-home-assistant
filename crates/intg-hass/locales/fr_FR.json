@@ -50,5 +50,8 @@
       "heartbeat_order": "Le délai de heartbeat doit être plus long que l'intervalle de heartbeat.",
       "reconnect_order": "Le délai maximal de reconnexion ne doit pas être plus court que le délai initial."
     }
+  },
+  "assist": {
+    "name": "Assistant vocal (Assist)"
   }
 }

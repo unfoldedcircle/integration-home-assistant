@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Unfolded Circle ApS, Markus Zehnder <markus.z@unfoldedcircle.com>
 // SPDX-License-Identifier: MPL-2.0
 
-//! Gives the driver the version of the build and the texts of its setup.
+//! Gives the driver the version of the build and its texts.
 
 use std::path::Path;
 use std::process::Command;
 
-#[path = "src/setup/locales.rs"]
+#[path = "src/locales.rs"]
 mod locales;
 
 fn main() {
