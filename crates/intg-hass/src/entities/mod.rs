@@ -10,6 +10,7 @@ mod color;
 mod cover;
 mod light;
 mod number;
+mod remote;
 mod select;
 mod sensor;
 mod switch;
@@ -24,8 +25,8 @@ use tokio::time::Instant;
 use tracing::info;
 use ucr_integration::Error;
 use ucr_integration::entity::{
-    Button, Climate, CommandError, Cover, EntityHandle, Light, NoCommands, Number, Select, Sensor,
-    Switch,
+    Button, Climate, CommandError, Cover, EntityHandle, Light, NoCommands, Number, Remote, Select,
+    Sensor, Switch,
 };
 use ucr_integration::hub::EntityList;
 
@@ -56,6 +57,7 @@ pub(crate) enum Offered {
     Cover(EntityHandle<Cover>),
     Light(EntityHandle<Light>),
     Number(EntityHandle<Number>),
+    Remote(EntityHandle<Remote>),
     Select(EntityHandle<Select>),
     Sensor(EntityHandle<Sensor>),
     Switch(EntityHandle<Switch>),
@@ -70,6 +72,7 @@ impl Offered {
             Self::Cover(entity) => entity.remove().await,
             Self::Light(entity) => entity.remove().await,
             Self::Number(entity) => entity.remove().await,
+            Self::Remote(entity) => entity.remove().await,
             Self::Select(entity) => entity.remove().await,
             Self::Sensor(entity) => entity.remove().await,
             Self::Switch(entity) => entity.remove().await,
@@ -107,6 +110,7 @@ pub(crate) fn put(
             commands.keep_number(&entity.entity_id, known);
             Offered::Number(list.put(number, number::Handler(commands))?)
         }
+        "remote" => Offered::Remote(list.put(remote::convert(entity)?, remote::Handler(commands))?),
         "select" | "input_select" => {
             Offered::Select(list.put(select::convert(entity), select::Handler(commands))?)
         }
