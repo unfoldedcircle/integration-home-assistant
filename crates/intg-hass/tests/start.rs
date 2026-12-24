@@ -19,6 +19,8 @@ fn driver() -> Command {
         "UC_HASS_TOKEN",
         "UC_TOKENS_HOME",
         "UC_USER_CFG_FILENAME",
+        // Set for a CI job, too: the log has another format in the systemd journal.
+        "JOURNAL_STREAM",
     ] {
         command.env_remove(name);
     }
