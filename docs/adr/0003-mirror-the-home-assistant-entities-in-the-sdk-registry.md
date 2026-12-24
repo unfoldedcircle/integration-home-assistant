@@ -70,8 +70,11 @@ does not work around it.
    Home Assistant, as today. The result can take seconds, depending on the integration and the
    entity, and the Remote would give up on the command.
 6. **Every entity type is a typed entity of the SDK.** `Raw` is not used. An attribute that Home
-   Assistant no longer gives is withdrawn, which a Remote gets as `null`; the tilt position of a
-   cover is reported as today. The SDK has both since `8dd17cb` (P11). Where a typed entity stays
+   Assistant no longer gives is left out of the change, as today, and a Remote keeps the last value.
+   Withdrawing it, which a Remote gets as `null`, was decided first; but not every entity type of a
+   Remote reads `null` as "no value", so a light that is off would show a value it does not have
+   (amended with the change `entities-basic`, question EB-1). The tilt position of a
+   cover is reported as today. The SDK can do both since `8dd17cb` (P11). Where a typed entity stays
    different from the living specs, the difference is agreed (section 5.1 of the plan) and a delta
    in the change of that entity type.
 7. **State changes are not filtered in the driver.** Every change of an offered entity is given
@@ -143,8 +146,8 @@ Remotes different lists through the Home Assistant component.
 - The reasons of item 9 reach a user only when the Integration API and the clients of a Remote know
   the codes; until then they see "service unavailable".
 - Behaviour changes that become deltas of the changes M6 and M7: the available entities carry
-  no attributes; a changed feature, option or name is told to a Remote at once; an attribute
-  that Home Assistant no longer gives is `null` instead of left out; the differences in section 5.1
+  no attributes; a changed feature, option or name is told to a Remote at once; the entity
+  states hold the last value of an attribute that Home Assistant no longer gives; the differences in section 5.1
   of the plan, such as code 501 for an unknown command.
 - With several Remotes all of them are offered the same entities, also where the Home Assistant
   component has a list per Remote. More than one Remote stays deferred (D-EC-13).
