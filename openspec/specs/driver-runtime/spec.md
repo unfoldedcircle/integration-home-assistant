@@ -109,24 +109,6 @@ switched off.
 - **WHEN** the driver is started
 - **THEN** it accepts plain connections on port 8000 and secure connections on port 9443
 
-### Requirement: A setting of a path without an underscore follows the environment
-
-An environment variable `UC_` followed by the path of a setting in upper case, its parts joined
-by `_`, SHALL override that setting, whatever other source holds it. This SHALL work for a
-setting whose own name has no underscore: the listener settings above, `UC_HASS_URL`,
-`UC_HASS_TOKEN` and `UC_HASS_RECONNECT_ATTEMPTS`. A switch SHALL take `true`, `false`, `1`, `0`,
-`on`, `off`, `yes` and `no`, in any case of the letters.
-
-#### Scenario: Reconnect attempts from the environment
-
-- **WHEN** the driver is started with `UC_HASS_RECONNECT_ATTEMPTS=5`
-- **THEN** it gives up after 5 failed reconnect attempts, whatever the stored settings say
-
-#### Scenario: Setting with an underscore in its name
-
-- **WHEN** the driver is started with `UC_HASS_CONNECTION_TIMEOUT=10`
-- **THEN** the connection timeout is not changed by it
-
 ### Requirement: The driver takes its other environment variables as their capabilities define
 
 The driver SHALL take `UC_CONFIG_HOME`, `UC_USER_CFG_FILENAME` and `UC_TOKENS_HOME` as
@@ -275,3 +257,26 @@ only in the log while the log level includes debug.
 
 - **WHEN** the driver is started with `UC_API_MSG_TRACING=all` and without `RUST_LOG`
 - **THEN** the log holds no message of a Remote
+
+### Requirement: The address and the token of Home Assistant can come from the environment
+
+The driver SHALL take the address of Home Assistant from `UC_HASS_URL` and the access token from
+`UC_HASS_TOKEN`, before the stored settings, as `driver-configuration` defines. An empty variable
+SHALL count as an empty value. No other setting for the connection to Home Assistant SHALL be taken from a
+variable that starts with `UC_HASS_` and the name of that setting. When `UC_HASS_URL` is no URL with
+the scheme `ws`, `wss`, `http` or `https`, the driver SHALL end with an error.
+
+#### Scenario: Container without a setup
+
+- **WHEN** the driver is started with `UC_HASS_URL=http://ha.example.com:8123/api/websocket` and `UC_HASS_TOKEN` with a token
+- **THEN** it uses `ws://ha.example.com:8123/api/websocket` and that token, whatever the stored settings say
+
+#### Scenario: Reconnect attempts from the environment
+
+- **WHEN** the driver is started with `UC_HASS_RECONNECT_ATTEMPTS=5`
+- **THEN** the variable has no effect
+
+#### Scenario: Address that cannot be used
+
+- **WHEN** the driver is started with `UC_HASS_URL=ha.example.com`
+- **THEN** it ends with an error that names the variable, and does not listen
