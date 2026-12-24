@@ -131,7 +131,7 @@ which has the reasons: the SDK does not change here. Each row becomes a delta of
 |---|---|---|---|
 | All | An unknown command is answered with 501 | 400 | M7a to M7d |
 | All | An attribute that Home Assistant no longer gives is `null` | The attribute is left out | M7a, M7d |
-| Button | Lists the feature `press` | Lists no feature; the Integration API says that every button has it | M7a |
+| Button | Lists the feature `press` | Lists no feature; the Integration API says that every button has it | M6 |
 | Climate | The limits of the temperature only as a pair, a step of at least 0.1 | Each on its own, any step. Home Assistant always gives both limits | M7a |
 | Select | `cycle` is sent as `true` when the command has none | Not sent; `true` is the default of Home Assistant | M7a |
 | Sensor, number | A whole number is written `21.0` | `21`, the same JSON number. The display is checked on a Remote | M7b |
@@ -164,8 +164,8 @@ tasks), then one to three implementation pull requests into `sdk-migration`.
 | **M3** `ha-client` | `ha-client` on Tokio: a protocol core without I/O (authentication, identifiers, requests, subscriptions, component detection, heartbeat, with injected time; one connection for a client, the SDK reconnects) and a Tokio layer on `ucr-ws-client`; a typed API with events on a channel; the connection tests ported; a better check for the component | `home-assistant-connection` MODIFIED (D-HA-3), ADR 0005 (client crate with a core without I/O) | M2, P8 |
 | **M4** `settings-store` | The stored settings read as they are without the `config` crate; written as a whole file; the token files; `disconnect_in_standby` read and ignored; the named environment variables; fixtures of every stored format | `driver-configuration` MODIFIED (D-CL-5, D-DC-4, D-DC-9, D-DR-1, D-DR-7) | M1 |
 | **M5** `connection-lifecycle` | The Home Assistant connection in the driver on the SDK: when it connects and disconnects, the retry policy from the settings, disconnected in standby, a rejected token, availability instead of the device state, a command held while connecting | `connection-lifecycle` MODIFIED (D-CL-1 to D-CL-9, D-EC-16, D-DS-11), ADR 0006 (lifecycle on the SDK) | M3, M4, S1, P1 to P5, P14 |
-| **M6** `entity-catalog` | The entities of Home Assistant in the SDK per ADR 0003: offered, changed, removed; the path with the component; names; the voice assistant entity as a placeholder | `entity-catalog` MODIFIED (D-EC-5 to D-EC-12), `sensor-entity` (D-SE-8) | M5, P1 to P5 |
-| **M7a** `entities-basic` | Switch, button, light, cover, climate, select as typed entities: features, attributes, commands; the unit tests carried over | the six capabilities MODIFIED where a disposition says so (D-LT-6, D-CM-3, D-CM-6, D-SW-3 …) | M6 |
+| **M6** `entity-catalog` | The entities of Home Assistant in the SDK per ADR 0003: offered, changed, removed; the path with the component; names; switch and button as the first entity types | `entity-catalog` MODIFIED (D-EC-5 to D-EC-12), `switch-entity`, `button-entity` | M5, P1 to P5 |
+| **M7a** `entities-basic` | Light, cover, climate, select as typed entities: features, attributes, commands; the unit tests carried over | the four capabilities MODIFIED where a disposition says so (D-LT-6, D-CM-3, D-CM-6 …) | M6 |
 | **M7b** `entities-values` | Sensor and number: device classes, values, precision, translations, the kept number state | `sensor-entity`, `number-entity` MODIFIED (D-NU-1, D-SE-8) | M6, P1 to P5 |
 | **M7c** `remote-entity` | The remote entity and its commands | `remote-entity` MODIFIED (D-RM-6) | M6 |
 | **M7d** `media-player` | The media player with its attributes and commands, the media position time, browsing and searching through the SDK's media browser | `media-player-entity`, `media-browsing` MODIFIED (D-MP-5, D-MP-13, D-MB-3, D-MB-4, D-MB-7, D-MB-13) | M6 |
@@ -259,7 +259,7 @@ Questions of this plan, decided with it:
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
 | 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` implemented. M5 `connection-lifecycle` implemented |
+| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` implemented. M5 `connection-lifecycle` implemented. M6 `entity-catalog` implemented |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.

@@ -48,6 +48,8 @@ pub enum Meaning {
         entity: EntityState,
         time_fired: Option<OffsetDateTime>,
     },
+    /// An entity is gone, by its identifier.
+    Removed(String),
     /// The entities a user chose in Home Assistant.
     Entities(Vec<EntityState>),
     /// The connection is of no use.
@@ -422,16 +424,17 @@ fn listed_state(state: Value) -> Option<EntityState> {
     })
 }
 
-/// Reads the event of a changed state. `None` for one that has no new state, such as that of a
-/// removed entity.
+/// Reads the event of a changed state. That of a removed entity has the new state `null`.
 fn change_of(mut event: Value) -> Option<Meaning> {
     let time_fired = event.get("time_fired").and_then(Value::as_str);
     let time_fired = time_fired.and_then(|time| OffsetDateTime::parse(time, &Rfc3339).ok());
     let mut data = event.get_mut("data")?.take();
     let data = data.as_object_mut()?;
     let entity_id = entity_id_of(data)?;
-    let Some(Value::Object(mut new_state)) = data.remove("new_state") else {
-        return None;
+    let mut new_state = match data.remove("new_state")? {
+        Value::Object(new_state) => new_state,
+        Value::Null => return Some(Meaning::Removed(entity_id)),
+        _ => return None,
     };
     let Some(Value::String(state)) = new_state.remove("state") else {
         return None;
