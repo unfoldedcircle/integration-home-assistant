@@ -315,3 +315,58 @@ async fn what_home_assistant_no_longer_gives_is_not_reported() {
         .expect("a change");
     assert_eq!(change["msg_data"]["attributes"], json!({"state": "OFF"}));
 }
+
+#[tokio::test]
+async fn the_commands_of_a_remote() {
+    let send = |data: Value| Ok(("send_command", data));
+    let once = json!({"command": "power_on"});
+    let cases = vec![
+        ("on", json!({}), Ok(("turn_on", NONE))),
+        ("off", json!({}), Ok(("turn_off", NONE))),
+        ("toggle", json!({}), Ok(("toggle", NONE))),
+        ("send_cmd", once.clone(), send(once.clone())),
+        (
+            "send_cmd",
+            json!({"command": " volume up ", "repeat": 2, "delay": 100, "hold": 1000}),
+            send(
+                json!({"command": " volume up ", "num_repeats": 2, "delay_secs": 0.1, "hold_secs": 1.0}),
+            ),
+        ),
+        // What Home Assistant does without them. A delay is up to the device.
+        (
+            "send_cmd",
+            json!({"command": "power_on", "repeat": 0, "hold": 0}),
+            send(once.clone()),
+        ),
+        (
+            "send_cmd",
+            json!({"command": "power_on", "repeat": 1, "delay": 0}),
+            send(json!({"command": "power_on", "delay_secs": 0.0})),
+        ),
+        (
+            "send_cmd",
+            json!({"command": "a", "repeat": 1000, "delay": 60000, "hold": 60000}),
+            send(
+                json!({"command": "a", "num_repeats": 100, "delay_secs": 10.0, "hold_secs": 10.0}),
+            ),
+        ),
+        (
+            "send_cmd_sequence",
+            json!({"sequence": ["a", "b", "a"], "repeat": 3, "delay": 250, "hold": 500}),
+            send(
+                json!({"command": ["a", "b", "a"], "num_repeats": 3, "delay_secs": 0.25, "hold_secs": 0.5}),
+            ),
+        ),
+        ("send_cmd", json!({}), Err(400)),
+        ("send_cmd", json!({"command": " "}), Err(400)),
+        ("send_cmd", json!({"command": 123}), Err(400)),
+        ("send_cmd", json!({"command": "a", "repeat": -1}), Err(400)),
+        ("send_cmd", json!({"command": "a", "hold": "1"}), Err(400)),
+        ("send_cmd_sequence", json!({"sequence": "a"}), Err(400)),
+        ("send_cmd_sequence", json!({"sequence": []}), Err(400)),
+        ("send_cmd_sequence", json!({"sequence": ["a", 1]}), Err(400)),
+        ("stop_send", json!({}), Err(501)),
+        ("learn", json!({}), Err(501)),
+    ];
+    check("remote", "remote.office_tv", "on", json!({}), cases).await;
+}

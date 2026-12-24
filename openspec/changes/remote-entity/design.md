@@ -53,6 +53,12 @@ Nothing is released with this change. Rollback is a revert.
 
 Verification: unit tests, tests with the simulated Remote and `fake-ha`, and both drivers side by side with generated remotes and commands.
 
+### Results
+
+Both drivers side by side with 400 generated remotes, on 2026-12-24: 2,590 comparisons of definitions and states, no difference. Of 17 different commands, 10 gave the
+same answer and the same call. The others are the differences named here: `repeat` 0 and 1 (D1), a `repeat` that is a text, a sequence without entries, the
+rounding noise of 100 milliseconds, `stop_send` and an unknown command.
+
 ## Open Questions
 
 None. The differences are those agreed with D-RM-6 and in section 5.1 of the migration plan.
