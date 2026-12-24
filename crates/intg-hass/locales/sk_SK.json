@@ -1,0 +1,54 @@
+{
+  "setup": {
+    "title": "Nastavenia Home Assistant",
+    "info": {
+      "label": "Server Home Assistant",
+      "note": "Ovládač vyžaduje na komunikáciu s Home Assistant prístup k WebSocket API.\nViac informácií o vytvorení prístupového tokenu s dlhou životnosťou nájdete v [dokumentácii Home Assistant](https://www.home-assistant.io/docs/authentication/).\n\nPrístupový token je potrebný na nastavenie integrácie. Pri opätovnej konfigurácii integrácie ho možno vynechať a použije sa predtým nakonfigurovaný token.",
+      "provided": "Konfiguráciu poskytol komponent Unfolded Circle for Home Assistant. Kliknutím na _Ďalej_ sa pripojíte k Home Assistant a načítate dostupné entity."
+    },
+    "url": {
+      "label": "URL WebSocket API",
+      "provided": "Nakonfigurovaná URL WebSocket API Home Assistant:"
+    },
+    "token": {
+      "first": "Dlhodobý prístupový token - ešte nenakonfigurovaný!",
+      "keep": "Dlhodobý prístupový token (prázdne: starý token)"
+    },
+    "save_anyway": "Uložiť bez pripojenia k Home Assistant",
+    "expert": {
+      "title": "Expertná konfigurácia",
+      "connection_timeout": "Časový limit TCP pripojenia v sekundách",
+      "request_timeout": "Časový limit požiadavky v sekundách",
+      "max_frame_size": "Max. veľkosť rámca WebSocket (kilobajty)",
+      "reconnect_first": "Počiatočné oneskorenie opätovného pripojenia (ms)",
+      "reconnect_longest": "Max. oneskorenie opätovného pripojenia (ms)",
+      "reconnect_factor": "Faktor predlžovania oneskorenia pripojenia",
+      "heartbeat_interval": "Interval heartbeat v sekundách (0 = vypnutý)",
+      "heartbeat_timeout": "Časový limit heartbeat v sekundách",
+      "ping_frames": "Používať ping rámce WebSocket pre heartbeat",
+      "disable_cert_validation": "Vypnúť overovanie certifikátu"
+    },
+    "unit": {
+      "seconds": "s",
+      "kilobytes": "KB",
+      "milliseconds": "ms"
+    },
+    "error": {
+      "address_missing": "Zadajte adresu Home Assistant.",
+      "address_invalid": "Toto nie je platná adresa. Príklad: ws://homeassistant.local:8123/api/websocket",
+      "address_scheme": "Adresa sa musí začínať na ws://, wss://, http:// alebo https://.",
+      "token_missing": "Zadajte prístupový token.",
+      "token_rejected": "Home Assistant prístupový token neprijíma.",
+      "no_answer": "Žiadna odpoveď z {address}. Skontrolujte adresu a či Home Assistant beží.",
+      "unreachable": "Adresa {address} nie je dostupná. Skontrolujte adresu a či Home Assistant beží.",
+      "tls": "Žiadne zabezpečené pripojenie k {address}: certifikát nie je dôveryhodný alebo server nepoužíva TLS. Overovanie certifikátu možno vypnúť cez rozšírené možnosti v nastavení.",
+      "no_api": "{address} odpovedá, ale nie ako WebSocket API systému Home Assistant. Príklad adresy: ws://homeassistant.local:8123/api/websocket",
+      "failed": "Pripojenie k {address} zlyhalo. Dôvod nájdete v protokole integrácie.",
+      "not_stored": "Nastavenia sa nepodarilo uložiť.",
+      "number": "Zadajte číslo od {min} do {max}.",
+      "number_or_zero": "Zadajte 0 alebo číslo od {min} do {max}.",
+      "heartbeat_order": "Časový limit heartbeat musí byť dlhší ako interval heartbeat.",
+      "reconnect_order": "Max. oneskorenie pripojenia nesmie byť kratšie ako počiatočné."
+    }
+  }
+}

@@ -4,7 +4,7 @@
 //! Home Assistant integration driver for the Unfolded Circle Remote Two and Remote 3, on the Rust
 //! integration SDK.
 //!
-//! It offers the entities of Home Assistant, but no voice assistant yet. The driver that is released
+//! It is set up and offers the entities of Home Assistant, but no voice assistant yet. The driver that is released
 //! is in `crates/legacy`, see `docs/sdk-migration/PLAN.md`.
 
 pub mod args;
@@ -14,8 +14,13 @@ mod display;
 mod entities;
 pub mod home_assistant;
 pub mod settings;
+mod setup;
 
-use ucr_integration::{DriverMetadata, Error};
+use ucr_integration::{DriverMetadata, Error, Integration, IntegrationBuilder};
+
+use home_assistant::{ConnectionOptions, HomeAssistant};
+use settings::{Settings, SettingsStore};
+use setup::Setup;
 
 /// The version of the build, from git: see `build.rs`.
 pub const APP_VERSION: &str = env!("APP_VERSION");
@@ -29,6 +34,29 @@ const DRIVER_JSON: &str = include_str!("../../../driver.json");
 /// [`Error::InvalidMetadata`] if `driver.json` is not valid.
 pub fn metadata() -> Result<DriverMetadata, Error> {
     Ok(DriverMetadata::from_json(DRIVER_JSON)?.with_version(APP_VERSION))
+}
+
+/// Starts the driver with its setup and its connection to Home Assistant. It answers the Remotes when
+/// the integration runs.
+///
+/// # Errors
+///
+/// If the driver cannot listen, or its texts are not valid
+pub async fn start(
+    builder: IntegrationBuilder,
+    store: SettingsStore,
+    settings: Settings,
+    options: ConnectionOptions,
+) -> Result<(Integration, HomeAssistant), Box<dyn std::error::Error + Send + Sync>> {
+    let setup = Setup::new()?;
+    let builder = builder
+        .setup(setup.clone())
+        .setup_timeout(setup::TIME_LIMIT);
+    let integration = builder.bind().await?;
+    let handle = integration.handle();
+    let home_assistant = HomeAssistant::start(&handle, store, settings, options).await?;
+    setup.set(home_assistant.clone());
+    Ok((integration, home_assistant))
 }
 
 #[cfg(test)]

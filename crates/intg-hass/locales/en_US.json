@@ -1,0 +1,54 @@
+{
+  "setup": {
+    "title": "Home Assistant settings",
+    "info": {
+      "label": "Home Assistant Server",
+      "note": "The driver requires WebSocket API access to communicate with Home Assistant.\nSee [Home Assistant documentation](https://www.home-assistant.io/docs/authentication/) for more information on how to create a long lived access token.\n\nThe access token is required for setting up the integration. If the integration is reconfigured, the access token can be omitted and the previously configured token is used.",
+      "provided": "The configuration has been provided by the Unfolded Circle for Home Assistant component. Click _Next_ to connect to Home Assistant and to retrieve available entities."
+    },
+    "url": {
+      "label": "WebSocket API URL",
+      "provided": "Configured Home Assistant WebSocket API URL:"
+    },
+    "token": {
+      "first": "Long lived access token - not yet configured!",
+      "keep": "Long lived access token (empty: old token)"
+    },
+    "save_anyway": "Save without a connection to Home Assistant",
+    "expert": {
+      "title": "Expert configuration",
+      "connection_timeout": "TCP connection timeout in seconds",
+      "request_timeout": "Request timeout in seconds",
+      "max_frame_size": "Max WebSocket frame size (kilobyte)",
+      "reconnect_first": "Initial reconnect delay in milliseconds",
+      "reconnect_longest": "Max reconnect delay in milliseconds",
+      "reconnect_factor": "Reconnect backoff factor",
+      "heartbeat_interval": "Heartbeat interval in seconds (0 = disabled)",
+      "heartbeat_timeout": "Heartbeat timeout in seconds",
+      "ping_frames": "Use WebSocket ping frames for heartbeat",
+      "disable_cert_validation": "Disable certificate verification"
+    },
+    "unit": {
+      "seconds": "sec",
+      "kilobytes": "KB",
+      "milliseconds": "ms"
+    },
+    "error": {
+      "address_missing": "Enter the address of Home Assistant.",
+      "address_invalid": "This is not a valid address. Example: ws://homeassistant.local:8123/api/websocket",
+      "address_scheme": "The address has to start with ws://, wss://, http:// or https://.",
+      "token_missing": "Enter an access token.",
+      "token_rejected": "Home Assistant does not accept the access token.",
+      "no_answer": "No answer from {address}. Check the address and that Home Assistant is running.",
+      "unreachable": "{address} cannot be reached. Check the address and that Home Assistant is running.",
+      "tls": "No secure connection to {address}: the certificate is not trusted, or the server does not use TLS. The certificate verification can be disabled in the enhanced options of the setup.",
+      "no_api": "{address} answers, but not as the WebSocket API of Home Assistant. Example of an address: ws://homeassistant.local:8123/api/websocket",
+      "failed": "The connection to {address} failed. The log of the integration has the reason.",
+      "not_stored": "The settings could not be stored.",
+      "number": "Enter a number from {min} to {max}.",
+      "number_or_zero": "Enter 0, or a number from {min} to {max}.",
+      "heartbeat_order": "The heartbeat timeout has to be longer than the heartbeat interval.",
+      "reconnect_order": "The max reconnect delay must not be shorter than the initial one."
+    }
+  }
+}

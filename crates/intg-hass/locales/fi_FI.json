@@ -1,0 +1,54 @@
+{
+  "setup": {
+    "title": "Home Assistant -asetukset",
+    "info": {
+      "label": "Home Assistant -palvelin",
+      "note": "Ajuri tarvitsee WebSocket API -käyttöoikeuden voidakseen viestiä Home Assistantin kanssa.\nLisätietoja pitkäkestoisen käyttöoikeustunnuksen luomisesta on [Home Assistant -dokumentaatiossa](https://www.home-assistant.io/docs/authentication/).\n\nKäyttöoikeustunnus tarvitaan integraation käyttöönottoon. Jos integraatio määritetään uudelleen, tunnuksen voi jättää pois, jolloin käytetään aiemmin määritettyä tunnusta.",
+      "provided": "Määritykset saatiin Unfolded Circle for Home Assistant -komponentilta. Valitse _Seuraava_, niin yhteys Home Assistantiin muodostetaan ja käytettävissä olevat entiteetit haetaan."
+    },
+    "url": {
+      "label": "WebSocket API -URL",
+      "provided": "Määritetty Home Assistant WebSocket API -URL:"
+    },
+    "token": {
+      "first": "Pitkäkestoinen käyttöoikeustunnus - ei vielä määritetty!",
+      "keep": "Pitkäkestoinen käyttöoikeustunnus (tyhjä: vanha)"
+    },
+    "save_anyway": "Tallenna ilman yhteyttä Home Assistantiin",
+    "expert": {
+      "title": "Asiantuntija-asetukset",
+      "connection_timeout": "TCP-yhteyden aikakatkaisu sekunteina",
+      "request_timeout": "Pyynnön aikakatkaisu sekunteina",
+      "max_frame_size": "WebSocket-kehyksen enimmäiskoko (kilotavua)",
+      "reconnect_first": "Uudelleenyhdistämisen alkuviive millisekunteina",
+      "reconnect_longest": "Uudelleenyhdistämisen enimmäisviive millisekunteina",
+      "reconnect_factor": "Uudelleenyhdistämisviiveen kasvukerroin",
+      "heartbeat_interval": "Heartbeat-väli sekunteina (0 = pois käytöstä)",
+      "heartbeat_timeout": "Heartbeat-aikakatkaisu sekunteina",
+      "ping_frames": "Käytä heartbeatiin WebSocket-ping-kehyksiä",
+      "disable_cert_validation": "Poista varmenteen tarkistus käytöstä"
+    },
+    "unit": {
+      "seconds": "s",
+      "kilobytes": "kt",
+      "milliseconds": "ms"
+    },
+    "error": {
+      "address_missing": "Anna Home Assistantin osoite.",
+      "address_invalid": "Osoite ei kelpaa. Esimerkki: ws://homeassistant.local:8123/api/websocket",
+      "address_scheme": "Osoitteen on alettava ws://, wss://, http:// tai https://.",
+      "token_missing": "Anna käyttöoikeustunnus.",
+      "token_rejected": "Home Assistant ei hyväksy käyttöoikeustunnusta.",
+      "no_answer": "Osoitteesta {address} ei saada vastausta. Tarkista osoite ja että Home Assistant on käynnissä.",
+      "unreachable": "Osoitteeseen {address} ei saada yhteyttä. Tarkista osoite ja että Home Assistant on käynnissä.",
+      "tls": "Ei suojattua yhteyttä osoitteeseen {address}: varmenteeseen ei luoteta, tai palvelin ei käytä TLS-salausta. Asennuksen lisäasetukset sallivat varmenteen tarkistuksen poistamisen käytöstä.",
+      "no_api": "{address} vastaa, mutta ei Home Assistantin WebSocket API:na. Esimerkki osoitteesta: ws://homeassistant.local:8123/api/websocket",
+      "failed": "Yhteys osoitteeseen {address} epäonnistui. Syy näkyy integraation lokissa.",
+      "not_stored": "Asetuksia ei voitu tallentaa.",
+      "number": "Anna luku väliltä {min}–{max}.",
+      "number_or_zero": "Anna 0 tai luku väliltä {min}–{max}.",
+      "heartbeat_order": "Heartbeat-aikakatkaisun on oltava pidempi kuin heartbeat-välin.",
+      "reconnect_order": "Uudelleenyhdistämisen enimmäisviive ei saa olla alkuviivettä lyhyempi."
+    }
+  }
+}

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use fake_ha::FakeHa;
 use serde_json::json;
-use ucr_integration_testing::TestRemote;
+use ucr_integration_testing::{SetupResult, TestRemote};
 
 fn driver() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_intg-hass"));
@@ -74,31 +74,22 @@ impl Drop for Running {
     }
 }
 
-/// Starts the program with this stored file, connects a Remote, and waits until Home Assistant has
-/// accepted the stored token.
-async fn connects_with(file: &str, name: Option<&str>) {
-    let ha = FakeHa::start().await;
-    let home = std::env::temp_dir().join(format!("intg-hass-start-{}-{file}", std::process::id()));
-    std::fs::create_dir_all(&home).expect("a directory");
-    let stored = json!({"hass": {"url": ha.url(), "token": "test-token"}});
-    std::fs::write(home.join(file), stored.to_string()).expect("written");
+/// Starts the program with this configuration directory, and connects a Remote.
+async fn start(home: PathBuf, change: impl FnOnce(&mut Command)) -> (Running, TestRemote) {
     // A port that was free a moment ago: the log is the only other way to learn it.
     let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let address: SocketAddr = free.local_addr().expect("an address");
     drop(free);
 
     let mut command = driver();
-    if let Some(name) = name {
-        command.env("UC_USER_CFG_FILENAME", name);
-    }
-    let process = command
+    command
         .env("UC_CONFIG_HOME", &home)
         .env("UC_INTEGRATION_HTTP_PORT", address.port().to_string())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("the driver runs");
-    let _running = Running { process, home };
+        .stderr(Stdio::null());
+    change(&mut command);
+    let process = command.spawn().expect("the driver runs");
+    let running = Running { process, home };
     let connect = async {
         loop {
             match TestRemote::connect(address).await {
@@ -108,8 +99,65 @@ async fn connects_with(file: &str, name: Option<&str>) {
         }
     };
     let remote = tokio::time::timeout(Duration::from_secs(5), connect).await;
-    let _remote = remote.expect("the driver serves Remotes");
+    (running, remote.expect("the driver serves Remotes"))
+}
+
+/// A configuration directory of a test.
+fn directory(name: &str) -> PathBuf {
+    let home = std::env::temp_dir().join(format!("intg-hass-start-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("a directory");
+    home
+}
+
+/// Starts the program with this stored file, connects a Remote, and waits until Home Assistant has
+/// accepted the stored token.
+async fn connects_with(file: &str, name: Option<&str>) {
+    let ha = FakeHa::start().await;
+    let home = directory(file);
+    let stored = json!({"hass": {"url": ha.url(), "token": "test-token"}});
+    std::fs::write(home.join(file), stored.to_string()).expect("written");
+    let (_running, _remote) = start(home, |command| {
+        if let Some(name) = name {
+            command.env("UC_USER_CFG_FILENAME", name);
+        }
+    })
+    .await;
     ha.expect_client().await;
+}
+
+#[tokio::test]
+async fn no_log_of_a_setup_has_a_token() {
+    let ha = FakeHa::start().await;
+    let home = directory("log");
+    let log = home.join("log");
+    let file = std::fs::File::create(&log).expect("a file");
+    let errors = file.try_clone().expect("a file");
+    let (running, mut remote) = start(home, |command| {
+        command
+            .env("RUST_LOG", "trace")
+            .env("UC_API_MSG_TRACING", "all")
+            .env("UC_HASS_MSG_TRACING", "all")
+            .stdout(file)
+            .stderr(errors);
+    })
+    .await;
+    let setup = remote.start_setup(false, json!({"expert": "false"})).await;
+    let mut setup = setup.expect("a setup");
+    for token in ["wrong-token", "test-token"] {
+        let page = setup.expect_page("Home Assistant settings").await;
+        page.expect("the page");
+        let answer = json!({"url": ha.url(), "token": token});
+        setup.answer(answer).await.expect("accepted");
+    }
+    let result = setup.expect_result().await.expect("the end");
+    assert_eq!(result, SetupResult::Completed);
+    let log = std::fs::read_to_string(log).expect("a log");
+    drop(running);
+    assert!(log.contains("the settings of the setup are stored"));
+    for token in ["wrong-token", "test-token"] {
+        let line = log.lines().find(|line| line.contains(token));
+        assert_eq!(line, None);
+    }
 }
 
 #[tokio::test]

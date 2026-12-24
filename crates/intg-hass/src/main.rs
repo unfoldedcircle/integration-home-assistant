@@ -7,7 +7,7 @@ use std::error::Error;
 use std::process::ExitCode;
 
 use intg_hass::args::{self, Action};
-use intg_hass::home_assistant::{ConnectionOptions, HomeAssistant};
+use intg_hass::home_assistant::ConnectionOptions;
 use intg_hass::settings::SettingsStore;
 use intg_hass::{APP_VERSION, metadata};
 use tracing::{error, info, warn};
@@ -45,7 +45,7 @@ async fn start(ignored_config: &[String]) -> ExitCode {
     }
 }
 
-async fn run(ignored_config: &[String]) -> Result<(), Box<dyn Error>> {
+async fn run(ignored_config: &[String]) -> Result<(), Box<dyn Error + Send + Sync>> {
     // Catches the stop signal from here on, also while the driver starts.
     let signal = ShutdownSignal::new();
     for file in ignored_config {
@@ -71,9 +71,9 @@ async fn run(ignored_config: &[String]) -> Result<(), Box<dyn Error>> {
 
     let metadata = metadata()?;
     let driver_id = metadata.driver_id().to_string();
-    let integration = Integration::builder(metadata).bind().await?;
     let options = ConnectionOptions::read(|name| std::env::var(name).ok());
-    HomeAssistant::start(&integration.handle(), store, settings, options).await?;
+    let driver = Integration::builder(metadata);
+    let (integration, _) = intg_hass::start(driver, store, settings, options).await?;
     info!(
         driver_id,
         version = APP_VERSION,

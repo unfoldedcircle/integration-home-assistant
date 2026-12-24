@@ -31,6 +31,7 @@ pub fn config(ha: &FakeHa) -> Config {
         subscribed_entities: vec!["light.kitchen".to_owned()],
         driver_version: "1.2.3".to_owned(),
         trace_incoming: false,
+        login_only: false,
         trace_outgoing: false,
     }
 }

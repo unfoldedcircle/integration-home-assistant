@@ -4,8 +4,7 @@
 
 ### Requirement: The address and the token are checked before they are stored
 
-After the last page the driver SHALL connect to Home Assistant with the address, the token and the connection settings of the setup, for at most 15 seconds. Only when Home Assistant accepts the token and the
-connection can be used, or when the user saves them without a connection, the settings SHALL be stored.
+After the last page the driver SHALL connect to Home Assistant with the address, the token and the connection settings of the setup, for at most 15 seconds. Only when Home Assistant accepts the token, or when the user saves them without a connection, the settings SHALL be stored. The check SHALL do nothing but log in: the Unfolded Circle component of Home Assistant does not hear of it.
 
 #### Scenario: Wrong token
 
@@ -57,6 +56,12 @@ page SHALL have the values the user entered, except a token. No reason SHALL con
 - **WHEN** the user corrects the address and leaves the token empty
 - **THEN** the driver uses the token the user entered the first time
 
+#### Scenario: Rejected token
+
+- **GIVEN** a configured driver, and the address page is shown again because Home Assistant rejected the entered token
+- **WHEN** the user leaves the token empty
+- **THEN** the driver uses the token it had before the setup
+
 ### Requirement: The connection stays during a setup
 
 A setup SHALL NOT change the connection to Home Assistant, the device state or the entities before its settings are stored. The stored settings SHALL then replace those of the connection at once, without a restart.
@@ -89,7 +94,7 @@ A setup SHALL begin with the address page. When it is started with the value `tr
 
 ### Requirement: A setup that does not end successfully changes nothing
 
-When a setup is aborted, reaches its time limit, or its Remote disconnects, the driver SHALL store nothing and SHALL go on with the settings in effect. A driver with an address and a token SHALL NOT need a setup then. A new
+When a setup is aborted, reaches its time limit, or its Remote disconnects before its settings are stored, the driver SHALL store nothing and SHALL go on with the settings in effect. A driver with an address and a token SHALL NOT need a setup then. A new
 setup SHALL have the whole time limit.
 
 #### Scenario: Reconfiguration that reaches the time limit
@@ -109,12 +114,12 @@ setup SHALL have the whole time limit.
 ### Requirement: The texts of the setup are sent in the languages the driver has
 
 The driver SHALL have every title, label, text and error of the setup in `da_DK`, `de_CH`, `de_DE`, `en_US`, `es_ES`, `fi_FI`, `fr_FR`, `hu_HU`, `it_IT`, `nl_NL`, `no_NO`, `pl_PL`, `pt_PT`, `sk_SK` and `sv_SE`. It SHALL send
-the setup pages and errors only in the language the Remote names with the setup, or else in the configured language of the Remote, and in all languages when neither is known. The introduction page SHALL have all languages.
+the setup pages and errors only in English and in the language the Remote names with the setup, or else in the configured language of the Remote, and in all languages when neither is known. The introduction page SHALL have all languages.
 
 #### Scenario: Remote set to German
 
 - **WHEN** a Remote starts a setup with the language `de_CH`
-- **THEN** the texts of the address page are sent in `de_CH` only
+- **THEN** the texts of the address page are sent in `de_CH` and in English only
 
 #### Scenario: Text without a translation
 
@@ -145,7 +150,7 @@ new one SHALL replace it.
 
 ### Requirement: The expert page offers the connection settings
 
-The expert page SHALL have these settings, each with the value in effect: `connection_timeout`, `request_timeout`, `max_frame_size_kb`, `reconnect.duration_ms`, `reconnect.duration_max_ms`, `reconnect.backoff_factor`,
+The expert page SHALL have these settings, each with the value in effect, or the lowest one of its range if that is higher: `connection_timeout`, `request_timeout`, `max_frame_size_kb`, `reconnect.duration_ms`, `reconnect.duration_max_ms`, `reconnect.backoff_factor`,
 `heartbeat_interval`, `heartbeat_timeout`, `ping_frames` and `disable_cert_validation`.
 
 #### Scenario: Expert page of a configured driver
@@ -220,7 +225,7 @@ page again and ask for a token.
 ### Requirement: The values of the expert page are taken with the setup
 
 The driver SHALL take the values of the expert page when each is within the range its field declares, the heartbeat interval is 0 or at least 5, the heartbeat timeout is longer than the interval, and the longest reconnect delay is not shorter than the first. Otherwise
-it SHALL show the page again and name the setting. It SHALL leave a setting the input does not hold as it is.
+it SHALL show the page again and name the setting. Stored values that break these rules SHALL NOT prevent a setup without the expert page. It SHALL leave a setting the input does not hold as it is.
 
 #### Scenario: Two timeouts
 

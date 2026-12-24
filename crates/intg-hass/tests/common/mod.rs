@@ -51,6 +51,19 @@ impl Directory {
     fn path(&self) -> &Path {
         &self.0
     }
+
+    /// The settings the driver has stored, if it has.
+    pub fn stored(&self) -> Option<Value> {
+        let content = std::fs::read(self.0.join("settings.json")).ok()?;
+        let file: Value = serde_json::from_slice(&content).expect("JSON");
+        Some(file["hass"].clone())
+    }
+
+    /// Makes it impossible to store the settings: there is a directory with the name of the file.
+    pub fn block_the_file(&self) {
+        let path = self.0.join("settings.json");
+        std::fs::create_dir_all(path.join("in the way")).expect("a directory");
+    }
 }
 
 impl Drop for Directory {
@@ -91,17 +104,13 @@ impl Driver {
             Environment::read(|name| (name == "UC_TOKENS_HOME").then(|| home.clone()));
         let store = SettingsStore::new(tokens.path().join("settings.json"), environment);
 
-        let integration = Integration::builder(metadata().expect("valid metadata"))
+        let driver = Integration::builder(metadata().expect("valid metadata"))
             .listen((Ipv4Addr::LOCALHOST, 0))
-            .mdns(false)
-            .bind()
-            .await
-            .expect("the driver binds");
-        let address = integration.local_addr();
+            .mdns(false);
         let options = ConnectionOptions::default();
-        let home_assistant = HomeAssistant::start(&integration.handle(), store, settings, options)
-            .await
-            .expect("the driver runs");
+        let started = intg_hass::start(driver, store, settings, options).await;
+        let (integration, home_assistant) = started.expect("the driver starts");
+        let address = integration.local_addr();
         tokio::spawn(integration.run());
         Self {
             address,

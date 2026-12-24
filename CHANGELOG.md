@@ -10,6 +10,11 @@ _Changes in the next release_
 
 ### Added
 - Cover entities: the Home Assistant device classes `door`, `gate` and `window` are passed on to the Remote. They were offered as a cover without a device class.
+- Driver setup: the address and the access token are checked with a login to Home Assistant before they are stored. If it
+  fails, the page is shown again with the reason. The settings can then be saved without a connection, e.g. while Home
+  Assistant is off.
+- Driver setup: texts and error messages in Danish, Dutch, Finnish, Hungarian, Italian, Norwegian, Polish, Portuguese,
+  Slovak, Spanish and Swedish, and the missing ones in German and French.
 
 ### Fixed
 - The `action` parameter of the media-player `play_media` command was ignored: "play next" and "add to queue" didn't enqueue the media item.
@@ -27,8 +32,30 @@ _Changes in the next release_
 
 ### Changed
 - The driver moves to the [Rust integration SDK](https://github.com/unfoldedcircle/integration-rust-sdk). Its test
-  versions are the pre-releases `0.30.0-alpha.N`, with archives and a container image as before. The first one has no
-  Home Assistant entities yet.
+  versions are the pre-releases `0.30.0-alpha.N`, with archives and a container image as before. The voice assistant is
+  not available yet. The stored settings and the identifiers of the entities stay the same.
+- Driver setup:
+  - The expert settings follow the page for the address and the access token, instead of replacing it.
+  - The connection to Home Assistant is kept until new settings are stored.
+  - An expert setting that is out of range is reported. Stored settings above the range are limited, with a warning in the
+    log.
+  - A heartbeat interval of 0 turns the heartbeat off. It was replaced by the default when the driver started.
+  - The settings to stay connected in standby and to limit the reconnect attempts are removed: the driver always
+    disconnects when the Remote enters standby, and always reconnects without a limit. The environment variable
+    `UC_HASS_RECONNECT_ATTEMPTS` has no effect.
+  - `UC_SETUP_TIMEOUT`: a value that isn't a number is logged as an error, and the default of 300 seconds is used.
+- The file with the stored settings is replaced as a whole. In a container, mount the configuration directory: a setup
+  fails if only the file `home-assistant.json` is mounted. Only its owner can read the file.
+- A command sent while the driver reconnects after a standby waits for the connection instead of failing.
+- The availability of the Unfolded Circle component is no longer requested all the time while the driver is connected.
+- An unknown entity command is answered with the code 501 instead of 400.
+- Media player:
+  - Changed features are sent at once.
+  - The media position and duration are sent in whole seconds.
+  - Without a media position, `media_position_updated_at` is not set. With a position but without a time in Home
+    Assistant, it is the time the position was received.
+  - A browsed media item without a title is shown with its identifier.
+  - The former parameter `play_media_action` of `play_media` is no longer supported: use `action`.
 - The container image also runs on 64-bit Arm computers, such as a Raspberry Pi 4 or a Mac with an Apple processor. It
   no longer has a shell.
 - The read-only configuration file `configuration.yaml` is no longer read, neither from the working directory nor with

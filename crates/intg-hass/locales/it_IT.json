@@ -1,0 +1,54 @@
+{
+  "setup": {
+    "title": "Impostazioni di Home Assistant",
+    "info": {
+      "label": "Server Home Assistant",
+      "note": "Il driver richiede l'accesso all'API WebSocket per comunicare con Home Assistant.\nConsulta la [documentazione di Home Assistant](https://www.home-assistant.io/docs/authentication/) per saperne di più su come creare un token di accesso a lunga durata.\n\nIl token di accesso è necessario per configurare l'integrazione. Se l'integrazione viene riconfigurata, puoi omettere il token di accesso e verrà usato quello configurato in precedenza.",
+      "provided": "La configurazione è stata fornita dal componente Unfolded Circle for Home Assistant. Fai clic su _Avanti_ per connetterti a Home Assistant e recuperare le entità disponibili."
+    },
+    "url": {
+      "label": "URL dell'API WebSocket",
+      "provided": "URL configurato dell'API WebSocket di Home Assistant:"
+    },
+    "token": {
+      "first": "Token di accesso a lunga durata: non ancora configurato!",
+      "keep": "Token di accesso a lunga durata (vuoto: precedente)"
+    },
+    "save_anyway": "Salva senza connessione a Home Assistant",
+    "expert": {
+      "title": "Configurazione esperto",
+      "connection_timeout": "Timeout di connessione TCP in secondi",
+      "request_timeout": "Timeout delle richieste in secondi",
+      "max_frame_size": "Dimensione max. frame WebSocket (kilobyte)",
+      "reconnect_first": "Ritardo iniziale di riconnessione in millisecondi",
+      "reconnect_longest": "Ritardo max. di riconnessione in millisecondi",
+      "reconnect_factor": "Fattore di aumento del ritardo di riconnessione",
+      "heartbeat_interval": "Intervallo heartbeat in secondi (0 = disattivato)",
+      "heartbeat_timeout": "Timeout heartbeat in secondi",
+      "ping_frames": "Usa i frame ping WebSocket per l'heartbeat",
+      "disable_cert_validation": "Disattiva la verifica dei certificati"
+    },
+    "unit": {
+      "seconds": "s",
+      "kilobytes": "KB",
+      "milliseconds": "ms"
+    },
+    "error": {
+      "address_missing": "Inserisci l'indirizzo di Home Assistant.",
+      "address_invalid": "Questo indirizzo non è valido. Esempio: ws://homeassistant.local:8123/api/websocket",
+      "address_scheme": "L'indirizzo deve iniziare con ws://, wss://, http:// o https://.",
+      "token_missing": "Inserisci un token di accesso.",
+      "token_rejected": "Home Assistant non accetta il token di accesso.",
+      "no_answer": "Nessuna risposta da {address}. Controlla l'indirizzo e che Home Assistant sia in esecuzione.",
+      "unreachable": "Impossibile raggiungere {address}. Controlla l'indirizzo e che Home Assistant sia in esecuzione.",
+      "tls": "Nessuna connessione sicura a {address}: il certificato non è attendibile o il server non usa TLS. La verifica dei certificati può essere disattivata nelle opzioni avanzate della configurazione.",
+      "no_api": "{address} risponde, ma non come API WebSocket di Home Assistant. Esempio di indirizzo: ws://homeassistant.local:8123/api/websocket",
+      "failed": "Connessione a {address} non riuscita. Il motivo è nel log dell'integrazione.",
+      "not_stored": "Impossibile salvare le impostazioni.",
+      "number": "Inserisci un numero da {min} a {max}.",
+      "number_or_zero": "Inserisci 0 o un numero da {min} a {max}.",
+      "heartbeat_order": "Il timeout heartbeat deve essere più lungo dell'intervallo heartbeat.",
+      "reconnect_order": "Il ritardo massimo di riconnessione non deve essere inferiore a quello iniziale."
+    }
+  }
+}
