@@ -250,9 +250,10 @@ fn after_the_limit(asked: Instant) -> bool {
 }
 
 #[tokio::test]
-async fn without_an_answer_to_the_display_list_a_remote_gets_the_states_in_time() {
+async fn without_the_display_list_and_the_pipelines_a_remote_gets_the_states_in_time() {
     let ha = home_assistant().await;
     ha.answer_always(LIST, Answer::Silence);
+    ha.answer_always("assist_pipeline/pipeline/list", Answer::Silence);
     let driver = Driver::start(&ha).await;
     let mut remote = patient_remote(&driver).await;
     let asked = Instant::now();

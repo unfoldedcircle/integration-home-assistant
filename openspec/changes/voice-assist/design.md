@@ -23,7 +23,7 @@ Checked in Home Assistant 2026.12.3 (`components/assist_pipeline/websocket_api.p
 The pipelines are asked for together with the display information, before the states, each time that is read. So they are up to date with each request of a Remote, as today. The entity is then put into the list with the entities of Home
 Assistant, with or without the Home Assistant component. The pipelines read last are kept in the series of connections, as the display information is (ADR 0006 item 3), and used when they cannot be read.
 
-The request has a time limit of 5 seconds, as today. The states are read after it, so a Remote whose request waits for a server that does not answer gets the entities that were read before. VA-6.
+The request has a time limit of 3 seconds, like the display information. The states are read after both, and a Remote gets its answer after 5 seconds in any case. VA-6.
 
 - Alternative: ask for them once per connection. Rejected: a new pipeline would be missing until the next connection.
 
@@ -95,7 +95,7 @@ Checked on 2026-12-24:
 
 ## Open Questions
 
-- **VA-6, the time limit for reading the pipelines.** 5 seconds, as today. To be looked at again in tests with a Remote: it is as long as a Remote waits for the entities, and the states are read after it.
+None.
 
 Answered by the maintainers on 2026-12-24:
 
@@ -104,3 +104,4 @@ Answered by the maintainers on 2026-12-24:
 - **VA-4, a voice command while the driver connects**: it waits up to 5 seconds for the connection (D2). Today it is answered with 503.
 - **VA-3, the end of a run that failed**: only `error`, as the SDK does it. The Remote ends the session with either event, so the `finished` that the released driver sends after it has no use. The documentation of the API and of the SDK is made clear about it.
 - **VA-5, a pipeline with an empty name**, which Home Assistant allows and the Integration API does not (1 to 50 characters): its identifier is the name.
+- **VA-6, the time limit for reading the pipelines**: 3 seconds, together with EV-4. With 5 seconds, as in the released driver, a server that does not answer this request makes the first request for the entities fail with 503.

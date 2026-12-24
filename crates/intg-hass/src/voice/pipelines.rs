@@ -15,8 +15,9 @@ use ucr_integration::voice::{AudioConfig, SampleFormat, VoiceProfile};
 /// The identifier of the voice assistant.
 pub(crate) const ASSISTANT: &str = "assist";
 
-/// How long the request may take, as in the released driver. The states are read after it.
-const LIMIT: Duration = Duration::from_secs(5);
+/// How long the request may take. A request of a Remote is answered after 5 seconds in any case, and
+/// the states are read after this.
+const LIMIT: Duration = Duration::from_secs(3);
 
 /// The longest name of a profile in the Integration API.
 const MAX_NAME: usize = 50;

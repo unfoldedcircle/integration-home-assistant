@@ -29,7 +29,7 @@ are enough for most entities. *Component* is the integration [Unfolded Circle fo
 |---|---|---|---|---|
 | EV-5 | Translated sensor values have the language of the Remote that answered last | The language of the Remote that is awake and connected last | An external driver with two Remotes in different languages, and a sensor with translated values such as the state of a vacuum cleaner. Wake one after the other | |
 | EV-4 | Home Assistant has 5 seconds for the display precisions of the sensors, and 5 more for each request for texts | 3 seconds in all. Then the entities are offered without new precisions and texts | Only with a server that is slow at that moment, for example right after its start: do sensors have their decimal places? | |
-| VA-6 | 5 seconds for the Assist pipelines | The same, but the Remote waits only 5 seconds for all entities. A server that does not answer this request makes the first request for the entities fail | As EV-4: does the first setup of entities work right after Home Assistant has started? | |
+| VA-6 | Home Assistant has 5 seconds for the Assist pipelines | 3 seconds, at the same time as EV-4. Then the voice assistant is offered with the pipelines read before, or not at all | As EV-4: is the voice assistant there right after Home Assistant has started? | |
 
 ## Not expected to be noticed
 
