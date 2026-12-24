@@ -116,6 +116,20 @@ Verification: the unit tests of the released driver for values, translations and
 which has a display list and translations; both drivers side by side with generated sensors and numbers, and on a real Home
 Assistant, reading only. Device checks (tasks, group 5) need a Remote.
 
+### Results
+
+With the implementation, on 2026-12-24:
+
+- **States.** 28,000 comparisons of generated definitions and attributes of sensors, binary sensors, numbers, input numbers and counters, after connecting and
+  after four rounds of changes, in two runs. No value, unit, device class, option or name differed. The definition of a sensor has an empty list of features now.
+- **Commands.** 2,880 commands for numbers to each driver gave the same answers and the same calls. An unknown command and a command to a sensor are answered with
+  501.
+- **A real Home Assistant 2026.12**, reading only, with a Remote in German: the 508 entities of both drivers were the same, with every value.
+- The comparison found the empty state (D1): since `entity-catalog` the driver had no way to see it.
+- **An independent review** found that an unanswered display list took all the time a Remote waits, which gave 503 instead of the entities (EV-4). It also found that requests
+  took 5 seconds each when the component was found during a reading and no Remote had told its name, since `entity-catalog`. Both are corrected, with tests. Its own
+  comparison, about 14,000 definitions and attributes and 1,440 commands, had no other differences.
+
 ## Open Questions
 
 Each has a default that this change follows. None blocks it.

@@ -299,3 +299,33 @@ async fn a_whole_list_that_is_read_again_for_a_new_entity_stays_a_whole_list() {
     let entities = answer["msg_data"]["available_entities"].as_array();
     assert_eq!(entities.expect("a list").len(), 2, "{answer}");
 }
+
+/// The component is found while this request is not answered yet, and no Remote has told its name.
+async fn found_during(request: &str) {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    ha.hold(request);
+    let driver = Driver::start(&ha).await;
+    let mut remote = named_remote(&driver, None).await;
+    ha.expect_message(request).await;
+    ha.set_component(true);
+    ha.load_component("unfoldedcircle");
+    tokio::time::sleep(QUIET).await;
+    ha.release(request);
+    let quick = Instant::now();
+    assert_eq!(available_ids(&mut remote).await, [SWITCH]);
+    assert!(quick.elapsed() < Duration::from_secs(2), "{request}");
+    // Asked once for the name that never came, and for the request.
+    assert!(!asked(&ha).is_empty(), "{request}");
+    let quick = Instant::now();
+    assert_eq!(available_ids(&mut remote).await, [SWITCH]);
+    assert!(quick.elapsed() < Duration::from_secs(1), "{request}");
+}
+
+#[tokio::test]
+async fn a_component_that_is_found_before_the_first_list_is_asked_without_a_name() {
+    tokio::join!(
+        found_during("get_states"),
+        found_during("config/entity_registry/list_for_display")
+    );
+}
