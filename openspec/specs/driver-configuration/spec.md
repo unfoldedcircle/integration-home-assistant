@@ -117,38 +117,18 @@ the first version with a setup, and the default of `connection-lifecycle` for ev
 
 - **GIVEN** a stored file with `url`, `token`, `connection_timeout`, `max_frame_size_kb`, `reconnect` and a `heartbeat` without `ping_frames`
 - **WHEN** the driver starts
-- **THEN** it uses these values, a request timeout of 6 seconds, disconnects in standby, validates certificates and does not use ping frames
+- **THEN** it uses these values, a request timeout of 6 seconds, validates certificates and does not use ping frames
 
 ### Requirement: A stored value is used as it is stored
 
 The driver SHALL use the value of a stored setting also when the default of that setting has
-changed since it was stored, except for the reconnect attempts of the next requirement. Only a
-setup SHALL change a stored value.
+changed since it was stored. Only a setup SHALL change a stored value.
 
 #### Scenario: Default that changed later
 
 - **GIVEN** a file stored by a version whose default maximum frame size was 5120 kilobytes, with `max_frame_size_kb` 5120
 - **WHEN** a version with another default starts
 - **THEN** it uses a maximum frame size of 5120 kilobytes
-
-### Requirement: 100 reconnect attempts are read as no limit
-
-A number of 100 reconnect attempts SHALL be read as 0, which means no limit. It was the default
-of the versions 0.2.0 to 0.5.0, whose setup stored it with the other settings, so that such an
-installation would give up after 100 failed attempts although nobody chose that limit. The driver
-SHALL leave the stored file as it is; the next setup stores the value in effect.
-
-#### Scenario: File of an early version
-
-- **GIVEN** a file stored by version 0.4.0, with `reconnect.attempts` 100
-- **WHEN** the driver starts and Home Assistant cannot be reached
-- **THEN** the driver keeps trying to reconnect after 100 failed attempts, and the stored file is unchanged
-
-#### Scenario: Another limit
-
-- **GIVEN** a stored file with `reconnect.attempts` 50
-- **WHEN** the driver starts and Home Assistant cannot be reached
-- **THEN** the driver gives up after 50 failed reconnect attempts
 
 ### Requirement: Reconnect and heartbeat settings out of range are replaced by the defaults
 
@@ -378,3 +358,14 @@ case of the letters, or as a number, where only 0 means off. The driver itself S
 - **GIVEN** a stored file with `"connection_timeout": "10"` and `"disable_cert_validation": "yes"`
 - **WHEN** the driver starts
 - **THEN** it uses a connection timeout of 10 seconds and does not validate certificates
+
+### Requirement: The driver retries without a limit whatever number is stored
+
+The driver SHALL read the stored setting `reconnect.attempts` and SHALL NOT limit its attempts by it. A file with the number 100, which
+was the default of the versions 0.2.0 to 0.5.0, SHALL have the number 0 after the next setup.
+
+#### Scenario: Stored limit
+
+- **GIVEN** a stored file with `reconnect.attempts` 50
+- **WHEN** the driver starts and Home Assistant cannot be reached
+- **THEN** the driver keeps trying to connect after 50 failed attempts, and the stored file is unchanged
