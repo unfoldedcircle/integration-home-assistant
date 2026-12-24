@@ -217,8 +217,8 @@ to connect again while the driver waits for its next attempt, the attempt SHALL 
 ### Requirement: A rejected access token is not tried again
 
 When Home Assistant rejects the access token, the driver SHALL close the connection and SHALL NOT reconnect by itself. When a Remote
-wakes up, connects to the driver or asks it to connect again, also while the token is being rejected, it SHALL make one new connection,
-with the token in effect at that moment.
+wakes up, connects to the driver or asks it to connect after that, it SHALL make one new connection,
+with the token in effect at that moment. A request that comes while the token is being rejected SHALL NOT make another one.
 
 #### Scenario: Invalid token
 
@@ -231,6 +231,12 @@ with the token in effect at that moment.
 - **GIVEN** a driver whose token was rejected, and a Remote that provides a valid one afterwards
 - **WHEN** the Remote asks the driver to connect again
 - **THEN** the driver connects with the new token
+
+#### Scenario: Connect request during the attempt
+
+- **GIVEN** an access token Home Assistant does not accept
+- **WHEN** a Remote wakes up and asks the driver to connect before Home Assistant has rejected the token
+- **THEN** the driver authenticates once
 
 ### Requirement: A connection the driver cannot use is closed and made again
 

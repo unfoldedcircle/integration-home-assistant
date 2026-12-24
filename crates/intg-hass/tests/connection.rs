@@ -149,6 +149,31 @@ async fn a_rejected_token_is_tried_again_only_when_a_remote_asks() {
     assert_eq!(count(&ha, &Activity::Opened), 2);
 }
 
+/// A Remote asks to connect right behind its wake-up. The attempt of the wake-up answers that as well:
+/// Home Assistant bans a host after too many logins that fail.
+#[tokio::test]
+async fn a_connect_request_during_a_rejected_attempt_does_not_make_another_one() {
+    let ha = FakeHa::start().await;
+    let driver = Driver::with(&ha, "old", |_| {}).await;
+    let mut remote = driver.remote().await;
+    let rejected = |entry: &fake_ha::Entry| entry.activity == Activity::Rejected;
+    ha.expect("a rejection", rejected).await;
+    event(&mut remote, "enter_standby").await;
+    tokio::time::sleep(QUIET).await;
+
+    ha.hold("auth");
+    ha.skip_record();
+    event(&mut remote, "exit_standby").await;
+    ha.expect("an attempt", |entry| entry.activity == Activity::Opened)
+        .await;
+    event(&mut remote, "connect").await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    ha.release("auth");
+    ha.expect("a rejection", rejected).await;
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(count(&ha, &Activity::Opened), 2);
+}
+
 #[tokio::test]
 async fn a_driver_without_a_token_connects_once_the_remote_provides_one() {
     let ha = FakeHa::start().await;
@@ -390,6 +415,29 @@ async fn the_command_that_wakes_the_remote_waits_for_the_connection() {
     let answer = remote.expect_response(command).await.expect("an answer");
     assert_eq!(answer["code"], 200, "{answer}");
     ha.expect_message("call_service").await;
+}
+
+/// The driver is suspended while the Remote sleeps. When it goes on, it reads the wake-up and the
+/// command of the button that woke the Remote at once.
+#[tokio::test]
+async fn a_command_directly_behind_the_wake_up_waits_for_the_connection() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    driver.usable().await;
+    available(&mut remote).await;
+    ha.expect_client().await;
+    for _ in 0..5 {
+        event(&mut remote, "enter_standby").await;
+        ha.expect_end().await;
+        event(&mut remote, "exit_standby").await;
+        // No wait: both are there before the driver reads.
+        let answer = remote.request("entity_command", switch_on()).await;
+        let answer = answer.expect("an answer");
+        assert_eq!(answer["code"], 200, "{answer}");
+        ha.expect_message("call_service").await;
+    }
 }
 
 #[tokio::test]

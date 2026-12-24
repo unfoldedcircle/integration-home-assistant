@@ -27,4 +27,4 @@ At the end of each group: the verification lines of `openspec/config.yaml`.
 
 ## 4. Follow-up
 
-- [ ] 4.1 After the fix of CL-5 in the SDK: a test with the command directly behind the wake-up.
+- [x] 4.1 After the fixes of CL-5 and CL-7 in the SDK: tests with the command directly behind the wake-up, and with a connect request while the token is being rejected. Both fail with the SDK before the fixes.

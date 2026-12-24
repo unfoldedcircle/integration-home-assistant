@@ -31,8 +31,8 @@ counts as stable, and the delays and the factor can be set.
 
 | ID | Gap | Resolution |
 |---|---|---|
-| CL-5 | A command that is read together with the wake-up is refused instead of waiting: see below | An issue for the SDK, after approval. The driver behaves as the released one until then |
-| CL-1 | The retry policy of a running supervisor cannot be changed, which a setup needs (M8) | Open question. It does not block this change |
+| CL-5 | A command that is read together with the wake-up was refused instead of waiting: see below | Solved in the SDK `dc29673` ([#234](https://github.com/unfoldedcircle/integration-rust-sdk/issues/234)) |
+| CL-1 | The retry policy of a running supervisor cannot be changed, which a setup needs (M8) | Solved in the SDK `dc29673` ([#233](https://github.com/unfoldedcircle/integration-rust-sdk/issues/233)), used with M8 |
 
 Neither is worked around.
 
@@ -121,13 +121,13 @@ says.
 - [The driver is suspended before it has read the standby] → The SDK releases the connection when it reads it, also when the wake-up
   is there already, and connects again.
 - [The driver is suspended with an open connection and the standby was handled] → There is no open connection then.
-- [The command that wakes the Remote] → It waits for the connection, except in the case CL-5, where it is refused as today.
+- [The command that wakes the Remote] → It waits for the connection, also when the driver reads it together with the wake-up (CL-5).
 - [A command waits and the driver is suspended] → Its 1.5 seconds do not run while it is suspended. It can be sent after the
   wake-up, if it arrived within 1.5 seconds before the suspend and while the driver was connecting. A Remote enters standby
   after a time without use, so this is accepted.
 - [A server that accepts and drops every connection] → The delays grow; they start over only after 30 seconds of connection.
 - [A rejected token] → One attempt, then one for each connect request or wake-up. No loop that makes Home Assistant ban the Remote. A connect
-  request that arrives during the attempt counts as well, today it does not: CL-7.
+  request that arrives during the attempt is answered by it, as today: CL-7.
 - [Settings a connection cannot be started with, such as a frame size of 0 in a stored file] → Logged as an error; nothing is sent. CL-6.
 - [The connect function panics] → The SDK logs it and tries again after the delay.
 - [The access token in a log] → No `Debug` output and no message shows it; D7 for the library below.
@@ -138,7 +138,7 @@ says.
 Measured with the SDK alone at `ecdbc15`: a supervised device, a standby, then `exit_standby` and a command that are both in the
 socket when the driver runs, as after a suspend. The command is refused in 10 of 10 runs. With 1 ms between the two it waits
 and is carried out, 10 of 10. The SDK takes both messages before its supervisor had a turn, and holds a command only from the
-report `Connecting` on.
+report `Connecting` on. Since `dc29673` it holds the command from the wake-up on.
 
 ## Migration Plan
 
@@ -163,7 +163,7 @@ Device checks wait for M6, which gives a Remote something to show.
 Each has a default that this change follows. None blocks it.
 
 - **CL-1, needed for M8.** After a setup the new reconnect delays have to apply. The SDK takes them when the supervisor starts, and it runs until the hub is removed, which removes all entities.
-  Decided on 2026-12-24: the SDK gets a way to set the policy of a running supervisor ([#233](https://github.com/unfoldedcircle/integration-rust-sdk/issues/233)).
+  Solved in the SDK: the policy of a running supervisor can be set ([#233](https://github.com/unfoldedcircle/integration-rust-sdk/issues/233)).
 - **CL-2, what a Remote gets while a setup is needed.** Answered on 2026-12-24: `DEVICE_UNAUTHORIZED`, at once. Today it is 503 `SERVICE_UNAVAILABLE` with the text "setup required".
 - **CL-3, the first retry after a connection that lasted.** Today it follows after the first delay, 1 second. The SDK makes it at once (at
   least 50 ms) and then goes on with 1 second. This cannot be set. A Home Assistant that restarts gets one more attempt; a
@@ -171,9 +171,9 @@ Each has a default that this change follows. None blocks it.
   seen at all, and a host that does not answer is seen as unavailable only after the attempt has timed out, 6 seconds by
   default. Today the device state is `CONNECTING` at once. Default: the SDK's way.
 - **CL-4, the dependency `log`** with `max_level_debug` (D7). Approved on 2026-12-24. It is in the tree already and adds no package.
-- **CL-5, a command that is read together with the wake-up.** Filed as [#234](https://github.com/unfoldedcircle/integration-rust-sdk/issues/234) of the SDK.
+- **CL-5, a command that is read together with the wake-up.** Solved in the SDK ([#234](https://github.com/unfoldedcircle/integration-rust-sdk/issues/234)): it waits for the connection.
 - **CL-6, settings a connection cannot be started with.** Today the driver reports `ERROR` and waits for a connect request. Here it
   looks again after each delay, without sending anything, with an error in the log each time. Default: this.
-- **CL-7, a connect request while the token is being rejected.** The SDK makes one more attempt right after the rejection, since a Remote asked meanwhile; the released driver ignores a connect request while it connects. Filed as
-  [#235](https://github.com/unfoldedcircle/integration-rust-sdk/issues/235) of the SDK. Until then the SDK's way.
+- **CL-7, a connect request while the token is being rejected.** The SDK made one more attempt right after the rejection. Solved there
+  ([#235](https://github.com/unfoldedcircle/integration-rust-sdk/issues/235)): the attempt answers the request, as with the released driver.
 - **CL-8, the misleading log line of `ucr-ws-client`** (D6). Filed there as [#23](https://github.com/unfoldedcircle/ucr-ws-client/issues/23).
