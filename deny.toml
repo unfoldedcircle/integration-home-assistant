@@ -7,6 +7,7 @@
 targets = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"]
 # Only the features that are enabled: an optional dependency nothing activates is not counted.
 all-features = false
+features = ["intg-hass/mdns"]
 # The driver of today. It is not released from this branch and goes at the cutover; its dependencies
 # are checked on `main`.
 exclude = ["uc-intg-hass"]

@@ -1508,6 +1508,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ha-tools"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "fake-ha",
+ "hound",
+ "intg-hass",
+ "rustls",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "ucr-integration",
+ "ucr-integration-testing",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3869,7 +3885,7 @@ dependencies = [
 [[package]]
 name = "ucr-integration"
 version = "0.1.0"
-source = "git+https://github.com/unfoldedcircle/integration-rust-sdk?rev=83204ade945b4c4feb00f9035e9667121b56d50a#83204ade945b4c4feb00f9035e9667121b56d50a"
+source = "git+https://github.com/unfoldedcircle/integration-rust-sdk?rev=8720b135af1c7f1f2d40b4ae9ccb4bfe423cf87e#8720b135af1c7f1f2d40b4ae9ccb4bfe423cf87e"
 dependencies = [
  "bytes",
  "formatjs_icu_messageformat",
@@ -3892,7 +3908,7 @@ dependencies = [
 [[package]]
 name = "ucr-integration-testing"
 version = "0.1.0"
-source = "git+https://github.com/unfoldedcircle/integration-rust-sdk?rev=83204ade945b4c4feb00f9035e9667121b56d50a#83204ade945b4c4feb00f9035e9667121b56d50a"
+source = "git+https://github.com/unfoldedcircle/integration-rust-sdk?rev=8720b135af1c7f1f2d40b4ae9ccb4bfe423cf87e#8720b135af1c7f1f2d40b4ae9ccb4bfe423cf87e"
 dependencies = [
  "futures-util",
  "serde_json",

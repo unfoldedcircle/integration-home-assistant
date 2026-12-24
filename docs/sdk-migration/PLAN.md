@@ -5,7 +5,7 @@
 | **Status** | Accepted 2026-12-23 |
 | **Decision** | [ADR 0002](../adr/0002-move-the-driver-to-the-rust-integration-sdk.md) |
 | **Baseline** | Driver 0.20.0 with the fixes on `main` up to `aac289a`; living specs in [openspec/specs/](../../openspec/specs/) (19 capabilities, 350 requirements) |
-| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `83204ad`; the spikes used `672ca83`), Tokio, no Actix |
+| **Target** | `ucr-integration` ([integration-rust-sdk](https://github.com/unfoldedcircle/integration-rust-sdk), `8720b13`; the spikes used `672ca83`), Tokio, no Actix |
 | **Model** | The Rust rewrite of [integration-androidtv](https://github.com/unfoldedcircle/integration-androidtv/tree/rust) |
 
 This file is the method of the move: stages, order, gates and decisions. It is not an
@@ -263,7 +263,7 @@ Questions of this plan, decided with it:
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
 | 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)); P15 and P16 done 2026-12-24 (`dc29673`) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` merged (#192, #207) and archived. M5 `connection-lifecycle` merged (#194, #212) and archived. M6 `entity-catalog` implemented. M7a `entities-basic` implemented. M7b `entities-values` implemented. M7c `remote-entity` implemented. M7d `media-player` implemented. M8 `setup-flow` implemented. M9 `voice-assist` implemented |
+| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` merged (#192, #207) and archived. M5 `connection-lifecycle` merged (#194, #212) and archived. M6 `entity-catalog` implemented. M7a `entities-basic` implemented. M7b `entities-values` implemented. M7c `remote-entity` implemented. M7d `media-player` implemented. M8 `setup-flow` implemented. M9 `voice-assist` merged (#216). M10 `runtime-and-release` implemented |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.

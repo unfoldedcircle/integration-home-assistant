@@ -10,6 +10,10 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# The advertisement on the network, for every executable but the one for the Remote.
+mdns = ["ucr-integration/mdns"]
+
 [dependencies]
 bytes = { workspace = true }
 ha-client = { path = "../ha-client" }

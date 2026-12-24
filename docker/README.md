@@ -9,9 +9,6 @@ To get the latest image from us, you can simply pull it from Dockerhub:
 docker pull docker.io/unfoldedcircle/integration-hass
 ```
 
-⚠️ On the branch `sdk-migration` the script builds the new driver on the Rust integration SDK, which has no Home
-Assistant functions yet ([migration plan](../docs/sdk-migration/PLAN.md)). [Run](#run) describes the released image.
-
 ## Build
 
 Just run the provided `build.sh` script. It needs Docker, and no Rust toolchain: the driver is built in the Debian 12
@@ -24,8 +21,7 @@ authorities, but no shell: `docker exec` cannot be used to look into a container
 
 To run the Home Assistant integration you need the Home Assistant server API URL and a long-lived access token.
 
-They can either be provided by the user in the driver setup flow, or statically configured in the configuration file or
-set with the environment variables `UC_HASS_URL` and `UC_HASS_TOKEN`.
+They can either be provided by the user in the driver setup flow, or set with the environment variables `UC_HASS_URL` and `UC_HASS_TOKEN`.
 
 By default, the integration tries to connect to <ws://homeassistant.local:8123/api/websocket>.
 
@@ -53,6 +49,11 @@ docker run --rm --name uc-intg-hass \
   -p 8000:8000 \
   integration-hass:latest
 ```
+
+See [environment variables](../README.md#configuration) for all settings.
+
+The integration is advertised with mDNS. This doesn't reach the local network from a container with its own network: use
+`--network host`, or add the integration to the Remote with the address `ws://$YOUR_HOST:8000`.
 
 ## FAQ
 

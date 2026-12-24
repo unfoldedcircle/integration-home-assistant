@@ -1,0 +1,36 @@
+[package]
+name = "ha-tools"
+version = "0.1.0"
+description = "Tests the connection to Home Assistant and a voice command from a computer, with the driver itself"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Until crates/legacy is gone, which has programs of these names in the same directory of the build.
+# The archives have them as ha-test and voice-command.
+[[bin]]
+name = "sdk-ha-test"
+path = "src/bin/ha-test.rs"
+
+[[bin]]
+name = "sdk-voice-command"
+path = "src/bin/voice-command.rs"
+
+[dependencies]
+clap = { workspace = true }
+hound = { workspace = true }
+intg-hass = { path = "../intg-hass" }
+rustls = { workspace = true, features = ["aws_lc_rs", "std"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tracing = { workspace = true }
+ucr-integration = { workspace = true, features = ["logging"] }
+ucr-integration-testing = { workspace = true }
+
+[dev-dependencies]
+fake-ha = { path = "../fake-ha" }
+
+[lints]
+workspace = true

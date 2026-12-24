@@ -21,6 +21,11 @@ Compared on 2026-12-24 by running both executables:
 | Log | standard error, the address on standard output | standard output, or the journal |
 | `UC_INTEGRATION_WEBSOCKET_TOKEN` | asks for the token, but only with a `configuration.yaml` that has the heartbeat; ends with an error without it | no effect |
 
+### Results
+
+- `ha-test` with a real server (2026-12-24, read only): 556 entities, done after 0.1 seconds; a wrong token ends it at once, an unknown host after 30 seconds, both with the exit code 1. No token in the log.
+- The driver with the variables of the README: address, port, configuration directory, log level, and the advertisement with another host name and switched off.
+
 ## Goals / Non-Goals
 
 **Goals**: the specification says what the driver on the SDK does at its start and in the network; the tools work without `crates/legacy`; the documentation is right for the first release on the SDK.
@@ -42,7 +47,9 @@ The crate `crates/ha-tools` has the two programs. Each reads the settings with `
 
 So they do what the driver does, as today, with little code. The alternative is to use `ha-client` directly. It gives the reason of a failure as a value, but has to repeat the voice session and the list of the entities, and then tests something else than the driver.
 
-A tool does not give the driver the name of a Remote, so the Unfolded Circle component of Home Assistant does not take it for one. The implementation checks this with the simulated component.
+A tool tells the driver nothing about its Remote (`manual_answers` of the test client), so the Unfolded Circle component of Home Assistant gets no name and does not take it for one, as today.
+
+The programs are built as `sdk-ha-test` and `sdk-voice-command`, since `crates/legacy` has programs with the names of today, and get those names in the archives. This ends with the cutover.
 
 The tools never write settings: the options change them in memory only. A run takes at most 30 seconds, as today.
 
