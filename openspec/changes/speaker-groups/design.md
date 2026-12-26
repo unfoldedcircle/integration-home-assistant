@@ -144,9 +144,11 @@ Remote with a firmware that supports groups, and Music Assistant with at least t
 
 ## Open Questions
 
-None blocks the plan; each has a default the implementation follows.
+None.
 
-- **SG-1, the step of the group volume.** Music Assistant has a setting for it, which Home Assistant does not report. Default: the steps in D5, which are those without the setting.
-- **SG-2, the other integrations.** Default: `group_volume` only for Music Assistant. The driver would need a list of integrations that were tested with devices.
-- **SG-3, members that cannot be removed.** A permanent group of Music Assistant can have them. Home Assistant does not report it, and removing one ends the playback of the group. Default: the command is passed on. Alternative: ask Home Assistant for an attribute.
-- **SG-4, transfer from a player that is off or idle.** It can still have a queue, but Home Assistant does not show whether there is one. Default: not offered as a source, and passed on when it is given.
+Answered by the maintainers on 2026-12-26:
+
+- **SG-1, the step of the group volume.** Music Assistant has a setting for it, which Home Assistant does not report. The steps in D5, which are those without the setting.
+- **SG-2, the other integrations.** `group_volume` only for Music Assistant, until others are tested with devices.
+- **SG-3, members that cannot be removed.** A permanent group of Music Assistant can have them. Home Assistant does not report it, and removing one ends the playback of the group. The command is passed on.
+- **SG-4, transfer from a player that is off or idle.** It can still have a queue, but Home Assistant does not show whether there is one. It is not offered as a source, and passed on when it is given.
