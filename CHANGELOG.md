@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 _Changes in the next release_
 
 ### Added
+- Media players: speaker groups. A Remote with a firmware that supports them can add and remove players, set the exact
+  group, and see the group of a player. For the players of Music Assistant also the volume and mute state of the whole
+  group, and moving the playback of one player to another.
 - An external integration can require a token of the Remote: `UC_INTEGRATION_WEBSOCKET_TOKEN`.
 - Cover entities: the Home Assistant device classes `door`, `gate` and `window` are passed on to the Remote. They were offered as a cover without a device class.
 - Driver setup: the address and the access token are checked with a login to Home Assistant before they are stored. If it
