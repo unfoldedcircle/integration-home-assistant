@@ -2760,7 +2760,7 @@ limitations under the License.
 ## Apache License 2.0
 
 Used by:
-- [uc_api 0.27.1](https://github.com/unfoldedcircle/api-model-rs)
+- [uc_api 0.28.0](https://github.com/unfoldedcircle/api-model-rs)
 
 ```
                               Apache License

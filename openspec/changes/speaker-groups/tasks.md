@@ -5,7 +5,7 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 ## 1. Gates
 
 - [x] 1.1 **Gate:** the contract of core-api#123 is agreed.
-- [ ] 1.2 **Gate:** the SDK has the speaker groups and the playback transfer (integration-rust-sdk#145). `Cargo.toml`: the new revision of both crates. Until then a revision of the pull request, and no merge.
+- [x] 1.2 **Gate:** the SDK has the speaker groups and the playback transfer (integration-rust-sdk#145). `Cargo.toml`: the new revision of both crates. Until then a revision of the pull request, and no merge.
 
 ## 2. Groups (`crates/intg-hass/src/entities/groups.rs`)
 

@@ -332,6 +332,8 @@ async fn a_refused_request_for_the_states_ends_the_connection_and_is_tried_again
     let mut remote = driver.remote().await;
     ha.expect_client().await;
     ha.expect_client().await;
+    // After a failed attempt, a request is not kept waiting for the next one.
+    driver.usable().await;
     assert_eq!(available_ids(&mut remote).await, [SWITCH]);
 }
 
