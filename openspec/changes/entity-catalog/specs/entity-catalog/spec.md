@@ -25,13 +25,20 @@ number of entities. With the Home Assistant component, this holds for the entiti
 
 When a Remote asks for the entity states or the available entities while the driver connects to Home Assistant or reads the states, the
 answer SHALL wait until they are read, at most 5 seconds. After that time it SHALL hold what the driver has, and the
-changes SHALL follow when they are known.
+changes SHALL follow when they are known. After a failed attempt to connect, and until the driver is connected again, the answer
+SHALL NOT wait.
 
 #### Scenario: Changed during the standby
 
 - **GIVEN** a Remote that uses `switch.desk_lamp`, which was off when the Remote entered standby
 - **WHEN** the switch is switched on in Home Assistant, and the Remote wakes up and asks for the entity states
 - **THEN** the answer holds the switch with the state `ON`
+
+#### Scenario: Next attempt after a failed one
+
+- **GIVEN** a Remote that uses `switch.desk_lamp`, which is off, and a driver whose last attempt to connect has failed
+- **WHEN** the Remote asks for the entity states while the driver makes the next attempt
+- **THEN** the answer comes at once and holds the switch with the state `UNAVAILABLE`, and the Remote gets the state `OFF` once the driver is connected
 
 ### Requirement: With the Home Assistant component the states are read for each request
 
@@ -189,6 +196,43 @@ Remote has answered, the name SHALL be empty, and the first request for states t
 - **GIVEN** the component is installed, and a driver that was just started
 - **WHEN** a Remote with the host name `remote-kitchen` connects
 - **THEN** the first request for states has the name `remote-kitchen`
+
+### Requirement: Without a connection to Home Assistant, entity requests are answered as unavailable
+
+While the driver has loaded no entities since its start, it SHALL answer a request for the available entities or the
+entity states with the code 503 and a code that names the reason, and SHALL NOT answer with an empty list. While it
+connects or loads the entities, the answer SHALL wait for them, at most 5 seconds. After a failed attempt to connect, and
+until the driver is connected again, the answer SHALL NOT wait.
+
+#### Scenario: Home Assistant cannot be reached
+
+- **GIVEN** a configured driver that was just started and whose Home Assistant server refuses connections
+- **WHEN** a Remote asks for the available entities after an attempt has failed
+- **THEN** the answer has the code 503 and the reason `DEVICE_UNREACHABLE`
+
+#### Scenario: Next attempt after a failed one
+
+- **GIVEN** a driver that was just started and whose first attempt to connect has failed
+- **WHEN** a Remote asks for the available entities while the driver makes the next attempt
+- **THEN** the answer comes at once, with the code 503 and the reason `DEVICE_UNREACHABLE`
+
+#### Scenario: Rejected token
+
+- **GIVEN** a driver that was just started and whose token Home Assistant has rejected
+- **WHEN** a Remote asks for the available entities
+- **THEN** the answer has the code 503 and the reason `DEVICE_UNAUTHORIZED`
+
+#### Scenario: Home Assistant is slow
+
+- **GIVEN** a configured driver that was just started and whose Home Assistant server accepts the connection and does not answer
+- **WHEN** a Remote asks for the available entities
+- **THEN** the answer comes after 5 seconds, with the code 503 and the reason `ENTITIES_LOADING`
+
+#### Scenario: Home Assistant has no entities
+
+- **GIVEN** a Home Assistant server without an entity the driver offers
+- **WHEN** a Remote asks for the available entities, and the driver has read them
+- **THEN** the answer is an empty list
 
 ## REMOVED Requirements
 

@@ -13,7 +13,8 @@ and the driver keeps them current. It is the base of every entity type, and brin
   or gone, and answers the requests of a Remote (D-EC-5).
 - **A Remote is told at once** when an entity is new, removed or renamed, or changes its name, features or options. Today it learns
   that with its next request (ADR 0003, instead of D-EC-14).
-- **After a wake-up a Remote gets current states**: its request waits until the driver has read them, at most 5 seconds.
+- **After a wake-up a Remote gets current states**: its request waits until the driver has read them, at most 5 seconds. It does not
+  wait after a failed attempt to connect.
 - **The path with the Home Assistant component** stays as it is: the same messages, and the component decides what is offered. Since it
   reports only the entities a Remote uses, it is asked again for each request of a Remote, as today.
 - **Switches and buttons**, with input booleans, input buttons, scripts and scenes. The plan had them in M7a; here they show that the
