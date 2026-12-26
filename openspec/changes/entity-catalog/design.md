@@ -21,7 +21,8 @@ Measured against `51a3e45`; line numbers are those of `crates/legacy/src`.
 
 `EntityList` takes a list in one step and compares it with what it has: `replace_all` for the whole list, `apply` for a part. `set_refresh`
 calls the driver before a request of a Remote is answered, and waits at most 5 seconds; as long as a connection has not given its whole
-list, the SDK waits for that list instead. `Remotes` has the host name and the
+list, the SDK waits for that list instead. After a failed attempt to connect it does not wait until the driver is connected again,
+also not after a standby ([#251](https://github.com/unfoldedcircle/integration-rust-sdk/pull/251)). `Remotes` has the host name and the
 subscribed entities. An entity that is removed stays configured in a Remote and is shown as unavailable. Nothing is missing.
 
 ## Goals / Non-Goals
