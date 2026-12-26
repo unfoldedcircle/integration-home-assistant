@@ -182,7 +182,8 @@ Order: M1 first. M2, then M3; M4 next to them. S1 and the SDK prerequisites run 
 After gate G1: M5, M6, then M7a to M7d, M8 and M9 in parallel, then M10 and M11.
 
 Speaker groups (#142, D-MP-1) use the support of the SDK and are a change of their own during or
-after the move; they are not a gate.
+after the move, [`speaker-groups`](../../openspec/changes/speaker-groups/proposal.md); they are not a
+gate.
 
 ## 8. Verification
 
