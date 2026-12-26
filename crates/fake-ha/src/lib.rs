@@ -44,6 +44,7 @@ mod component;
 mod entities;
 mod fault;
 mod media;
+mod players;
 mod record;
 mod registry;
 mod schema;

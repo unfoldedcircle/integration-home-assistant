@@ -13,6 +13,7 @@ use ucr_integration::entity::{
     RepeatMode,
 };
 
+use super::groups::{Groups, Level};
 use super::media::{MAX_ID, image_address};
 use super::{Commands, LeftOut, name, supported_features, text};
 use crate::clock::Clock;
@@ -95,11 +96,11 @@ pub(super) struct NoText {
 pub(super) fn convert(
     entity: &EntityState,
     server: &str,
-    clock: &mut Clock,
+    (clock, groups): (&mut Clock, &mut Groups),
     now: OffsetDateTime,
 ) -> Result<(Entity<MediaPlayer>, Vec<NoText>), LeftOut> {
     let given = &entity.attributes;
-    let features = features(given);
+    let features = features(given, &groups.features(&entity.entity_id));
     let mut texts = Texts {
         given,
         wrong: Vec::new(),
@@ -116,6 +117,7 @@ pub(super) fn convert(
     if features.contains(&MediaPlayerFeature::SearchMediaClasses) {
         update = update.search_media_classes(SEARCH_CLASSES);
     }
+    update = groups.attributes(&entity.entity_id, update);
     let mut player = MediaPlayer::entity(&entity.entity_id, name(entity))
         .with_features(features)
         .with_attributes(update);
@@ -125,11 +127,11 @@ pub(super) fn convert(
     Ok((player, texts.wrong))
 }
 
-fn features(given: &Fields) -> Vec<MediaPlayerFeature> {
+fn features(given: &Fields, of_groups: &[MediaPlayerFeature]) -> Vec<MediaPlayerFeature> {
     let supported = supported_features(given);
     let listed = FEATURES.iter().filter(|(bits, _)| supported & bits != 0);
     let listed = listed.flat_map(|(_, features)| features.iter());
-    listed.chain(&ALWAYS).copied().collect()
+    listed.chain(of_groups).chain(&ALWAYS).copied().collect()
 }
 
 fn device_class(class: &str) -> Option<MediaPlayerDeviceClass> {
@@ -291,7 +293,7 @@ fn seconds(given: &Fields, key: &str) -> Option<u32> {
 
 /// The volume of a Remote from the one of Home Assistant, which is 0 to 1.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn percent(volume: f64) -> u8 {
+pub(super) fn percent(volume: f64) -> u8 {
     (volume * 100.0).round().clamp(0.0, 100.0) as u8
 }
 
@@ -386,12 +388,61 @@ impl CommandHandler<MediaPlayer> for Handler {
         entity: &EntityHandle<MediaPlayer>,
         command: MediaPlayerCommand,
     ) -> Result<(), CommandError> {
-        let (service, data) = service(entity.id(), command)?;
+        let id = entity.id();
+        let commands = &self.commands;
+        let own_volume = matches!(
+            command,
+            MediaPlayerCommand::Volume(_)
+                | MediaPlayerCommand::VolumeUp
+                | MediaPlayerCommand::VolumeDown
+        );
+        let (service, data) = match command {
+            MediaPlayerCommand::Join { members, .. } => {
+                return commands
+                    .change_groups(id, |groups| groups.join(id, &members))
+                    .await;
+            }
+            MediaPlayerCommand::Unjoin => {
+                return commands.change_groups(id, |groups| groups.unjoin(id)).await;
+            }
+            MediaPlayerCommand::UnjoinMembers { members, .. } => {
+                return commands
+                    .change_groups(id, |groups| groups.remove(id, &members))
+                    .await;
+            }
+            MediaPlayerCommand::SetGroup { members, .. } => {
+                return commands
+                    .change_groups(id, |groups| groups.set(id, &members))
+                    .await;
+            }
+            MediaPlayerCommand::TransferPlayback { source, .. } => {
+                return commands
+                    .change_groups(id, |groups| groups.transfer(id, source.as_deref()))
+                    .await;
+            }
+            MediaPlayerCommand::GroupVolume(level) => {
+                return commands.change_group_volume(id, Level::Set(level));
+            }
+            MediaPlayerCommand::GroupVolumeUp => {
+                return commands.change_group_volume(id, Level::Up);
+            }
+            MediaPlayerCommand::GroupVolumeDown => {
+                return commands.change_group_volume(id, Level::Down);
+            }
+            MediaPlayerCommand::GroupMute => return commands.mute_group(id, Some(true)),
+            MediaPlayerCommand::GroupUnmute => return commands.mute_group(id, Some(false)),
+            MediaPlayerCommand::GroupMuteToggle => return commands.mute_group(id, None),
+            command => service(id, command)?,
+        };
         let data = match data {
             Value::Object(data) => Some(data),
             _ => None,
         };
-        self.commands.call(entity.id(), service, data).await
+        commands.call(id, service, data).await?;
+        if own_volume {
+            commands.volume_changed(id);
+        }
+        Ok(())
     }
 }
 
@@ -408,7 +459,7 @@ mod tests {
         convert(
             &state(PLAYER, value, given),
             SERVER,
-            &mut Clock::default(),
+            (&mut Clock::default(), &mut Groups::default()),
             now,
         )
     }

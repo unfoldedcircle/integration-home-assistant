@@ -23,6 +23,12 @@ are enough for most entities. *Component* is the integration [Unfolded Circle fo
 | EV-2 | A changed range of a number is used after the next reading of the available entities | It is used at once | Show an input number as a slider, and change its minimum and maximum in Home Assistant, also while a finger is on the slider | |
 | CL-3 | After a lost connection the first attempt follows after 1 second, and the entities are unavailable at once | The first attempt follows at once. The entities stay as they are until it has failed, which can take 6 seconds with a host that does not answer | Interrupt the network of Home Assistant for 2 seconds, then for 30 seconds, then restart Home Assistant | |
 
+## New in the driver on the SDK
+
+| ID | Released driver | Driver on the SDK | How to test | Result |
+|---|---|---|---|---|
+| SG | Players that can be grouped have no group features | They have `grouping`, those of Music Assistant also `group_volume`, `group_mute` and `transfer_playback` ([speaker-groups](../../openspec/changes/speaker-groups/proposal.md)) | The device checks of the change, group 6 of its tasks. They need a Remote with a firmware that supports groups | |
+
 ## Only with two Remotes or a slow server
 
 | ID | Released driver | Driver on the SDK | How to test | Result |

@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 use tracing::{debug, warn};
 
+use crate::entities::Registered;
+
 /// How long reading all of it may take. A request of a Remote is answered after 5 seconds in any
 /// case, and the states are read after this.
 const LIMIT: Duration = Duration::from_secs(3);
@@ -33,6 +35,8 @@ pub(crate) struct Display {
     keys: HashMap<String, TranslationKey>,
     /// The texts of sensor states by their keys in Home Assistant.
     texts: HashMap<String, String>,
+    /// The media players in the registry, with their integrations.
+    players: HashMap<String, Registered>,
 }
 
 impl Display {
@@ -99,14 +103,27 @@ impl Display {
     }
 
     /// Reads the display list. Its members have short names: `ei` is the entity, `dp` the
-    /// precision, `pl` the integration and `tk` the key of the translation.
+    /// precision, `pl` the integration, `tk` the key of the translation, and `hb` is there if the
+    /// entity is hidden.
     pub(crate) fn parse(list: &Value) -> Self {
         let mut display = Self::default();
         let entities = list["entities"].as_array().into_iter().flatten();
         for entity in entities {
-            let Some(id) = entity["ei"].as_str().filter(|id| is_sensor(id)) else {
+            let Some(id) = entity["ei"].as_str() else {
                 continue;
             };
+            if id.starts_with("media_player.")
+                && let Some(integration) = entity["pl"].as_str()
+            {
+                let player = Registered {
+                    integration: integration.to_owned(),
+                    hidden: entity["hb"].as_bool().unwrap_or_default(),
+                };
+                display.players.insert(id.to_owned(), player);
+            }
+            if !is_sensor(id) {
+                continue;
+            }
             let precision = entity["dp"].as_u64();
             if let Some(precision) = precision.and_then(|value| u32::try_from(value).ok()) {
                 display.precisions.insert(id.to_owned(), precision);
@@ -120,6 +137,11 @@ impl Display {
             }
         }
         display
+    }
+
+    /// The media players in the registry.
+    pub(crate) fn players(&self) -> &HashMap<String, Registered> {
+        &self.players
     }
 
     /// How many decimal places Home Assistant shows of this sensor.
@@ -226,6 +248,25 @@ pub(crate) mod tests {
             texts,
             ..Display::parse(&list)
         }
+    }
+
+    #[test]
+    fn the_media_players_have_their_integration() {
+        let list = json!({"entities": [
+            {"ei": "media_player.kitchen", "pl": "sonos"},
+            {"ei": "media_player.guest", "pl": "heos", "hb": true},
+            {"ei": "media_player.odd"},
+            {"ei": "light.kitchen", "pl": "hue"},
+        ]});
+        let player = |integration: &str, hidden| Registered {
+            integration: integration.to_owned(),
+            hidden,
+        };
+        let expected = HashMap::from([
+            ("media_player.kitchen".to_owned(), player("sonos", false)),
+            ("media_player.guest".to_owned(), player("heos", true)),
+        ]);
+        assert_eq!(*Display::parse(&list).players(), expected);
     }
 
     #[test]

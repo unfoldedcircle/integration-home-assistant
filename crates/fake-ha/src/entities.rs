@@ -11,13 +11,14 @@ use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 
 use crate::FakeHa;
-use crate::schema::{Kind, check};
+use crate::schema::{Kind, check, texts};
 use crate::server::State;
 
 /// The messages this module answers.
 pub(crate) const MESSAGES: &[&str] = &[
     "call_service",
     "get_states",
+    "subscribe_entities",
     "subscribe_events",
     "unsubscribe_events",
 ];
@@ -34,6 +35,8 @@ const USER: &str = "0123456789abcdef0123456789abcdef";
 pub(crate) enum Subscription {
     /// `subscribe_events`, for one type of event or for all.
     Events(Option<String>),
+    /// `subscribe_entities`: the changes of these entities, or of all, in their short form.
+    Short(Vec<String>),
     /// The component: changes of these entities.
     Entities(Vec<String>),
     /// The component: the entities a user chooses for this Remote.
@@ -110,8 +113,49 @@ fn event(event_type: &str, data: &Value, now: &str, context: &Value) -> Value {
     })
 }
 
+/// No entities stand for all.
+fn wanted(entities: &[String], entity_id: &str) -> bool {
+    entities.is_empty() || entities.iter().any(|entity| entity == entity_id)
+}
+
+/// The short form of a state. The times are left out.
+fn short(state: &Value) -> Value {
+    json!({"s": state["state"], "a": state["attributes"], "c": state["context"]["id"]})
+}
+
+/// The short form of a change: a new entity, one that is gone, or what is different.
+fn short_change(entity_id: &str, data: &Value) -> Value {
+    let (old, new) = (&data["old_state"], &data["new_state"]);
+    if new.is_null() {
+        return json!({"r": [entity_id]});
+    }
+    if old.is_null() {
+        return json!({"a": {entity_id: short(new)}});
+    }
+    let mut changed = json!({"c": new["context"]["id"]});
+    if old["state"] != new["state"] {
+        changed["s"] = new["state"].clone();
+    }
+    let attributes = |state: &Value| state["attributes"].as_object().cloned().unwrap_or_default();
+    let (before, after) = (attributes(old), attributes(new));
+    let different: Value = after
+        .iter()
+        .filter(|(name, value)| before.get(*name) != Some(value))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    if different != json!({}) {
+        changed["a"] = different;
+    }
+    let mut change = json!({"+": changed});
+    let gone: Vec<&String> = before.keys().filter(|n| !after.contains_key(*n)).collect();
+    if !gone.is_empty() {
+        change["-"] = json!({"a": gone});
+    }
+    json!({"c": {entity_id: change}})
+}
+
 impl State {
-    fn change(&mut self, entity_id: &str, new: Option<(&str, Value)>) {
+    pub(crate) fn change(&mut self, entity_id: &str, new: Option<(&str, Value)>) {
         let old = self.entities.get(entity_id).cloned();
         let now = self.entities.now();
         let context = self.entities.context();
@@ -153,6 +197,9 @@ impl State {
                 Subscription::Events(kind) => {
                     self.fired(connection, id, kind.as_deref(), &event);
                 }
+                Subscription::Short(entities) if wanted(entities, entity_id) => {
+                    self.event(connection, id, &short_change(entity_id, &data));
+                }
                 // The component sends nothing but the data.
                 Subscription::Entities(entities) if entities.iter().any(|e| e == entity_id) => {
                     self.event(connection, id, &json!({"data": data}));
@@ -192,6 +239,20 @@ impl State {
             "get_states" => {
                 check(message, &[], &[])?;
                 self.result(connection, id, &self.entities.all().into());
+            }
+            "subscribe_entities" => {
+                check(message, &[], &[("entity_ids", Kind::Texts)])?;
+                let entities = texts(&message["entity_ids"]);
+                let states: Value = self
+                    .entities
+                    .states
+                    .iter()
+                    .filter(|(entity, _)| wanted(&entities, entity))
+                    .map(|(entity, state)| (entity.clone(), short(state)))
+                    .collect();
+                self.subscribe(connection, id, Subscription::Short(entities));
+                self.result(connection, id, &Value::Null);
+                self.event(connection, id, &json!({"a": states}));
             }
             "subscribe_events" => {
                 check(message, &[], &[("event_type", Kind::Text)])?;
@@ -247,6 +308,9 @@ impl State {
         } else {
             let mut context = self.entities.context();
             context["user_id"] = USER.into();
+            if self.simulates_players {
+                self.play(&service, message);
+            }
             self.result(connection, id, &json!({"context": context}));
         }
         Ok(())

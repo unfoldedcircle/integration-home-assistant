@@ -38,7 +38,8 @@ The following HA entities are supported in the Unfolded Circle Remote:
   - Color effects are not supported.
 - [Media player](https://developers.home-assistant.io/docs/core/entity/media-player)
   - Media browsing and searching (if supported by the entity) were added in version 0.16.0.
-  - Group members are not supported.
+  - Speaker groups need a Remote firmware that supports them. The group volume and moving the playback to another player
+    are available for the players of Music Assistant.
 - [Number](https://developers.home-assistant.io/docs/core/entity/number)
   - Requires Remote firmware 2.13.0 or newer, or core / Simulator version 0.82.0 or newer.
   - See [number entity mapping](#number-entity-mapping) for details.

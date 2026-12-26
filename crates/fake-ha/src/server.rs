@@ -87,6 +87,8 @@ pub(crate) struct State {
     pub(crate) held: Vec<Held>,
     // Areas
     pub(crate) entities: Entities,
+    /// The services for groups and volumes change the players.
+    pub(crate) simulates_players: bool,
     pub(crate) registry: Registry,
     pub(crate) component: Component,
     pub(crate) media: Media,

@@ -3857,7 +3857,7 @@ dependencies = [
  "strum",
  "tokio",
  "tokio-tungstenite",
- "uc_api",
+ "uc_api 0.27.1",
  "url",
  "uuid",
  "zeroconf",
@@ -3883,9 +3883,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "uc_api"
+version = "0.28.0"
+source = "git+https://github.com/unfoldedcircle/api-model-rs?tag=v0.28.0#efa62221cc98a18415aa3f9c1f446f9653e2871f"
+dependencies = [
+ "chrono",
+ "once_cell",
+ "prost",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_with",
+ "strum",
+ "strum_macros",
+ "url",
+ "validator",
+ "validator_derive",
+]
+
+[[package]]
 name = "ucr-integration"
 version = "0.1.0"
-source = "git+https://github.com/unfoldedcircle/integration-rust-sdk?rev=747d28804dd28af863dc5a23817b9e8ccb9e009c#747d28804dd28af863dc5a23817b9e8ccb9e009c"
+source = "git+https://github.com/unfoldedcircle/integration-rust-sdk?rev=2803f5f1aaaab185f6f263145714460150a51281#2803f5f1aaaab185f6f263145714460150a51281"
 dependencies = [
  "bytes",
  "formatjs_icu_messageformat",
@@ -3902,13 +3921,13 @@ dependencies = [
  "tracing",
  "tracing-journald",
  "tracing-subscriber",
- "uc_api",
+ "uc_api 0.28.0",
 ]
 
 [[package]]
 name = "ucr-integration-testing"
 version = "0.1.0"
-source = "git+https://github.com/unfoldedcircle/integration-rust-sdk?rev=747d28804dd28af863dc5a23817b9e8ccb9e009c#747d28804dd28af863dc5a23817b9e8ccb9e009c"
+source = "git+https://github.com/unfoldedcircle/integration-rust-sdk?rev=2803f5f1aaaab185f6f263145714460150a51281#2803f5f1aaaab185f6f263145714460150a51281"
 dependencies = [
  "futures-util",
  "serde_json",

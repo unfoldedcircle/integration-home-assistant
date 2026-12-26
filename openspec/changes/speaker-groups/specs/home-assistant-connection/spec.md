@@ -14,7 +14,7 @@ transfer.
 
 ### Requirement: With the component the driver follows the players that can be grouped
 
-When the states come from the component and a Remote uses a media player that can be grouped, the driver SHALL send `subscribe_entities` with `entity_ids`: the media players of the same integration that no Remote uses, at most 200. When these players change, it SHALL end the
+When the states come from the component and a Remote uses a media player that can be grouped or take over a playback, the driver SHALL send `subscribe_entities` with `entity_ids`: the media players of the same integration that no Remote uses, at most 200. When these players change, it SHALL end the
 subscription with `unsubscribe_events` and start a new one. It SHALL NOT name these players to the component, and SHALL NOT offer them because of the subscription.
 
 #### Scenario: Remote with one of three players

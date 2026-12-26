@@ -405,7 +405,11 @@ impl Connector {
                 Some(Event::ComponentEntities(states)) => catalog.chosen(&states).await?,
                 // A replaced request for states is one the catalog has replaced itself.
                 Some(Event::Authenticated { .. } | Event::StatesReplaced { .. }) => {}
-                Some(Event::Subscription { key, what }) => self.voice.update(key, what),
+                Some(Event::Subscription { key, what }) => {
+                    if !catalog.followed(key, &what).await? {
+                        self.voice.update(key, what);
+                    }
+                }
                 None => return Err(ConnectError::Unreachable("the client is gone".to_owned())),
             }
         }

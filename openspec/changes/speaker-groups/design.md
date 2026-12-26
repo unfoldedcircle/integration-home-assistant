@@ -59,7 +59,7 @@ the state in one step. A player gets a list only when it has changed.
 
 ### D3. Players the Remote does not use
 
-Without the component every state is reported, and nothing is needed. With it, the driver follows the media players of the integrations that have a used player with `GROUPING`, with `subscribe_entities` of Home Assistant and their
+Without the component every state is reported, and nothing is needed. With it, the driver follows the media players of the integrations that have a used player with `GROUPING`, or one of Music Assistant, with `subscribe_entities` of Home Assistant and their
 identifiers from the display list. The answer has their states, and each change follows. Players that the Remotes use are left out of it.
 
 The subscription is made after the states were read, and again when the players it needs are different. The states go to `Groups` only: they do not make an entity available.
@@ -83,7 +83,7 @@ The subscription is made after the states were read, and again when the players 
 A command is answered when its first call was sent, as every command (ADR 0003). When a command needs both, the second kind of call waits for the answers to the first, in a task of its own. A failed call is logged as an error, and the
 rest is still done. One command at a time changes the groups of an integration; the next one waits.
 
-A member the driver does not know is refused with 404. A command that needs no call succeeds.
+A member the driver does not know is refused with 404, and a player of another integration with 400. A command that needs no call succeeds.
 
 ### D5. The volume of a group
 

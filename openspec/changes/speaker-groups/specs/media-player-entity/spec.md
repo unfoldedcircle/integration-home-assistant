@@ -96,7 +96,7 @@ NOT send a list that has not changed.
 ### Requirement: A group is changed at its leader
 
 For `join` the driver SHALL call `media_player.join` with the players as `group_members` for the leader of the group, for the permanent group, or for the player itself if it is not grouped. For `unjoin` it SHALL call `media_player.unjoin` for the player.
-For `unjoin` with players it SHALL call it for each of them that is a member of this group, and for no other. A player that is not known SHALL be refused with 404.
+For `unjoin` with players it SHALL call it for each of them that is a member of this group, and for no other. A player that is not known SHALL be refused with 404, one of another integration with 400.
 
 #### Scenario: Add a player through a follower
 
