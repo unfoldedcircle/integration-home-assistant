@@ -53,7 +53,12 @@ impl FakeHa {
         let mut state = self.state();
         state.component.installed = installed;
         if !installed {
-            state.keep_subscriptions(|s| matches!(s, Subscription::Events(_) | Subscription::Run));
+            state.keep_subscriptions(|s| {
+                matches!(
+                    s,
+                    Subscription::Events(_) | Subscription::Short(_) | Subscription::Run
+                )
+            });
         }
     }
 

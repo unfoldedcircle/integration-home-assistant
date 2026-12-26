@@ -218,3 +218,95 @@ async fn translations_are_given_by_language_category_and_integration() {
     let classes = client.request(kind, request).await;
     assert_eq!(classes, json!({"resources": {class: "Low"}}));
 }
+
+#[tokio::test]
+async fn followed_entities_come_in_their_short_form() {
+    let ha = FakeHa::start().await;
+    ha.set_state("light.a", "on", json!({"brightness": 120, "color": "red"}));
+    ha.set_state("light.b", "on", json!({}));
+    let mut client = Client::connect(&ha).await;
+    let only = json!({"entity_ids": ["light.a", "light.new"]});
+    let id = client.ask("subscribe_entities", only).await;
+    assert_eq!(client.next().await, result_of(id, &Value::Null));
+    let first = client.event(id).await;
+    let state = &first["a"]["light.a"];
+    assert_eq!(state["s"], "on");
+    assert_eq!(state["a"], json!({"brightness": 120, "color": "red"}));
+    assert_eq!(first["a"].as_object().map(serde_json::Map::len), Some(1));
+
+    ha.set_state("light.b", "off", json!({}));
+    ha.set_state("light.a", "on", json!({"brightness": 80}));
+    let change = client.event(id).await["c"]["light.a"].clone();
+    assert_eq!(change["+"]["a"], json!({"brightness": 80}));
+    assert_eq!(change["+"].get("s"), None);
+    assert_eq!(change["-"], json!({"a": ["color"]}));
+    ha.set_state("light.a", "off", json!({"brightness": 80}));
+    let change = client.event(id).await["c"]["light.a"].clone();
+    assert_eq!(change["+"]["s"], "off");
+    assert_eq!(change["+"].get("a"), None);
+    assert_eq!(change.get("-"), None);
+
+    ha.set_state("light.new", "on", json!({}));
+    assert_eq!(client.event(id).await["a"]["light.new"]["s"], "on");
+    ha.remove_state("light.a");
+    assert_eq!(client.event(id).await, json!({"r": ["light.a"]}));
+}
+
+#[tokio::test]
+async fn players_join_leave_and_take_over_a_playback() {
+    let ha = FakeHa::start().await;
+    ha.simulate_players();
+    let players = ["media_player.a", "media_player.b", "media_player.c"];
+    for player in players {
+        ha.set_state(player, "idle", json!({"group_members": []}));
+    }
+    let [a, b, c] = players;
+    ha.set_state(
+        a,
+        "playing",
+        json!({"group_members": [], "active_queue": a}),
+    );
+    let mut client = Client::connect(&ha).await;
+    let states = async |client: &mut Client| {
+        let states = client.request("get_states", json!({})).await;
+        let states = states.as_array().expect("a list").clone();
+        states
+            .into_iter()
+            .map(|state| json!([state["state"], state["attributes"]["group_members"]]))
+            .collect::<Vec<_>>()
+    };
+    let call = |domain: &str, service: &str, player: &str, data: Value| json!({"domain": domain, "service": service, "target": {"entity_id": player}, "service_data": data});
+    let join = call("media_player", "join", a, json!({"group_members": [b, c]}));
+    client.request("call_service", join).await;
+    let all = json!([a, b, c]);
+    let expected = [
+        json!(["playing", all]),
+        json!(["idle", all]),
+        json!(["idle", all]),
+    ];
+    assert_eq!(states(&mut client).await, expected);
+
+    // The leader leaves, and then there is only one.
+    client
+        .request("call_service", call("media_player", "unjoin", a, json!({})))
+        .await;
+    let expected = [
+        json!(["playing", []]),
+        json!(["idle", [b, c]]),
+        json!(["idle", [b, c]]),
+    ];
+    assert_eq!(states(&mut client).await, expected);
+    let transfer = call(
+        "music_assistant",
+        "transfer_queue",
+        c,
+        json!({"source_player": a}),
+    );
+    client.request("call_service", transfer).await;
+    let expected = [
+        json!(["idle", []]),
+        json!(["idle", []]),
+        json!(["playing", []]),
+    ];
+    assert_eq!(states(&mut client).await, expected);
+}

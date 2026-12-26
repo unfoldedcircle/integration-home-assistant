@@ -32,6 +32,7 @@ pub struct RegistryEntry {
     platform: String,
     precision: Option<u32>,
     translation_key: Option<String>,
+    hidden: bool,
 }
 
 impl RegistryEntry {
@@ -42,6 +43,7 @@ impl RegistryEntry {
             platform: platform.into(),
             precision: None,
             translation_key: None,
+            hidden: false,
         }
     }
 
@@ -59,6 +61,13 @@ impl RegistryEntry {
         self
     }
 
+    /// The user has hidden it.
+    #[must_use]
+    pub fn hidden(mut self) -> Self {
+        self.hidden = true;
+        self
+    }
+
     fn for_display(&self) -> Value {
         let mut entry = json!({"ei": self.entity_id, "lb": [], "pl": self.platform});
         if let Some(precision) = self.precision {
@@ -66,6 +75,9 @@ impl RegistryEntry {
         }
         if let Some(key) = &self.translation_key {
             entry["tk"] = key.as_str().into();
+        }
+        if self.hidden {
+            entry["hb"] = true.into();
         }
         entry
     }
