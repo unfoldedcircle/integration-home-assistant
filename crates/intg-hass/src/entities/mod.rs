@@ -8,6 +8,7 @@ mod button;
 mod climate;
 mod color;
 mod cover;
+mod groups;
 mod light;
 mod media;
 mod media_player;
@@ -22,23 +23,32 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ha_client::{EntityState, Fields, HaClient};
-use serde_json::Value;
+use serde_json::{Value, json};
 use time::OffsetDateTime;
-use tokio::sync::watch;
+use tokio::sync::{OwnedMutexGuard, Semaphore, watch};
+use tokio::task::JoinSet;
 use tokio::time::Instant;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 use ucr_integration::Error;
 use ucr_integration::entity::{
-    Button, Climate, CommandError, Cover, Entity, EntityHandle, Light, MediaPlayer, NoCommands,
-    Number, Remote, Select, Sensor, Switch, VoiceAssistant,
+    Button, Climate, CommandError, Cover, Entity, EntityHandle, Light, MediaPlayer,
+    MediaPlayerUpdate, NoCommands, Number, Remote, Select, Sensor, Switch, VoiceAssistant,
 };
 use ucr_integration::hub::EntityList;
 use url::Url;
 
 use crate::clock::Clock;
 use crate::display::Display;
+pub(crate) use groups::Registered;
+use groups::{Call, Groups, Level, Steps};
 use light::ColorTempRange;
 use media_player::NoText;
+
+/// How long a call of a service that another one waits for may take.
+const ANSWER_LIMIT: Duration = Duration::from_secs(10);
+
+/// How many commands for the groups of an integration wait for the one that is carried out.
+const MAX_WAITING: usize = 8;
 
 /// Why an entity of a supported domain is not offered. The text is for the log.
 #[derive(Debug, PartialEq, Eq)]
@@ -178,6 +188,7 @@ struct Kept {
     /// The address of Home Assistant for images, such as `http://homeassistant.local:8123`.
     server: String,
     clock: Clock,
+    groups: Groups,
     /// The entities and their attributes that were logged because they are no text.
     no_texts: HashSet<(String, &'static str)>,
 }
@@ -201,6 +212,24 @@ impl Kept {
 pub(crate) struct Commands {
     client: Arc<watch::Receiver<Option<HaClient>>>,
     kept: Arc<Mutex<Kept>>,
+    /// The turns to change groups, by integration.
+    turns: Arc<Mutex<HashMap<String, Turns>>>,
+}
+
+/// The groups of an integration are changed by one command at a time.
+#[derive(Debug, Clone)]
+struct Turns {
+    waiting: Arc<Semaphore>,
+    running: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Default for Turns {
+    fn default() -> Self {
+        Self {
+            waiting: Arc::new(Semaphore::new(MAX_WAITING)),
+            running: Arc::default(),
+        }
+    }
 }
 
 impl Commands {
@@ -209,6 +238,7 @@ impl Commands {
         Self {
             client: Arc::new(client),
             kept: Arc::default(),
+            turns: Arc::default(),
         }
     }
 
@@ -254,7 +284,9 @@ impl Commands {
     fn convert_media_player(&self, entity: &EntityState) -> Result<Entity<MediaPlayer>, LeftOut> {
         let kept = &mut *self.kept();
         let now = OffsetDateTime::now_utc();
-        let (player, no_texts) = media_player::convert(entity, &kept.server, &mut kept.clock, now)?;
+        kept.groups.learn(entity);
+        let known = (&mut kept.clock, &mut kept.groups);
+        let (player, no_texts) = media_player::convert(entity, &kept.server, known, now)?;
         kept.warn_of_no_texts(&entity.entity_id, no_texts);
         Ok(player)
     }
@@ -269,7 +301,32 @@ impl Commands {
         let mut kept = self.kept();
         kept.color_temp_ranges.retain(|id, _| offered(id));
         kept.numbers.retain(|id, _| offered(id));
+        kept.groups.retain(&offered);
         kept.clock.retain(offered);
+    }
+
+    /// Takes the media players of these before they are converted: what one reports of its group
+    /// depends on the others.
+    pub(crate) fn learn_players<'a>(&self, states: impl IntoIterator<Item = &'a EntityState>) {
+        let groups = &mut self.kept().groups;
+        for state in states {
+            groups.learn(state);
+        }
+    }
+
+    /// The media players in the entity registry.
+    pub(crate) fn set_registry(&self, players: &HashMap<String, Registered>) {
+        self.kept().groups.set_registry(players.clone());
+    }
+
+    /// The media players to follow for those the Remotes use, sorted.
+    pub(crate) fn other_players(&self, used: &[String]) -> Vec<String> {
+        self.kept().groups.others(used)
+    }
+
+    /// What has changed of the groups since the media players were reported.
+    pub(crate) fn group_changes(&self) -> Vec<(String, MediaPlayerUpdate)> {
+        self.kept().groups.changes()
     }
 
     /// The client of a connection, once there is one. `None` if there is none in this time.
@@ -300,6 +357,115 @@ impl Commands {
         let sent = client.call_service(domain, service, entity_id, data).await;
         sent.map_err(|error| CommandError::ServiceUnavailable(error.to_string()))
     }
+}
+
+/// Commands for a group of media players. They call services of other entities, too, and some calls
+/// wait for the answers to those before.
+impl Commands {
+    /// Changes groups, or moves a playback, with the calls that `plan` finds. It is answered when the
+    /// calls begin.
+    async fn change_groups(
+        &self,
+        entity_id: &str,
+        plan: impl Fn(&Groups) -> Result<Steps, CommandError>,
+    ) -> Result<(), CommandError> {
+        // What is wrong with the command does not have to wait.
+        let system = {
+            let groups = &self.kept().groups;
+            plan(groups)?;
+            groups.system(entity_id)
+        };
+        let turn = self.turn(system).await?;
+        // Of the groups as they are now.
+        let steps = plan(&self.kept().groups)?;
+        let client = self.client()?;
+        tokio::spawn(async move {
+            for step in steps {
+                call_all(&client, step).await;
+            }
+            drop(turn);
+        });
+        Ok(())
+    }
+
+    async fn turn(&self, system: String) -> Result<OwnedMutexGuard<()>, CommandError> {
+        let turns = {
+            let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+            turns.entry(system).or_default().clone()
+        };
+        let busy = |_| CommandError::ServiceUnavailable("other groups are being changed".into());
+        let _waiting = turns.waiting.try_acquire().map_err(busy)?;
+        Ok(turns.running.clone().lock_owned().await)
+    }
+
+    /// Mutes the group of a player or unmutes it. `None` changes its state.
+    fn mute_group(&self, entity_id: &str, mute: Option<bool>) -> Result<(), CommandError> {
+        let steps = self.kept().groups.mute(entity_id, mute)?;
+        let client = self.client()?;
+        tokio::spawn(async move {
+            for step in steps {
+                call_all(&client, step).await;
+            }
+        });
+        Ok(())
+    }
+
+    /// Changes the volume of the group of a player. While the calls of the change before are on their
+    /// way, only the newest level is kept.
+    fn change_group_volume(&self, entity_id: &str, level: Level) -> Result<(), CommandError> {
+        let client = self.client()?;
+        let now = Instant::now();
+        let started = self.kept().groups.change_volume(entity_id, level, now)?;
+        let Some(leader) = started else {
+            return Ok(());
+        };
+        let commands = self.clone();
+        tokio::spawn(async move {
+            loop {
+                let calls = commands.kept().groups.volume_calls(&leader);
+                call_all(&client, calls).await;
+                let now = Instant::now();
+                if !commands.kept().groups.volume_sent(&leader, now) {
+                    break;
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// A player has got a volume of its own.
+    fn volume_changed(&self, entity_id: &str) {
+        self.kept().groups.forget_volume(entity_id);
+    }
+}
+
+/// Makes the calls at the same time, and waits for the answers to all of them.
+async fn call_all(client: &HaClient, calls: Vec<Call>) {
+    let mut answers = JoinSet::new();
+    for call in calls {
+        let client = client.clone();
+        answers.spawn(async move {
+            let Call {
+                domain,
+                service,
+                entity_id,
+                data,
+            } = call;
+            info!("Calling {entity_id} service '{domain}.{service}'");
+            let mut fields = Fields::new();
+            fields.insert("domain".into(), domain.into());
+            fields.insert("service".into(), service.into());
+            fields.insert("target".into(), json!({"entity_id": entity_id}));
+            if !data.is_null() {
+                fields.insert("service_data".into(), data);
+            }
+            let answer = client.request("call_service", fields, ANSWER_LIMIT).await;
+            if let Err(error) = answer {
+                error!(entity_id, service, %error, "Home Assistant has not changed the group");
+            }
+        });
+    }
+    while answers.join_next().await.is_some() {}
 }
 
 #[cfg(test)]

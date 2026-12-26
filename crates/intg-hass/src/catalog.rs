@@ -7,11 +7,12 @@
 //! [`Catalog`] belongs to one connection and gives the SDK what Home Assistant reports: the whole list
 //! after connecting, then each change. The SDK finds out what is different.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::pin::Pin;
 use std::time::Duration;
 
-use ha_client::{EntityState, HaClient, Key, RequestError};
+use ha_client::{EntityState, Fields, HaClient, Key, RequestError, Update};
+use serde_json::Value;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
@@ -29,6 +30,12 @@ const NAME_WAIT: Duration = Duration::from_secs(1);
 
 /// How long the first list of a connection may take. Then it is asked for again.
 const FIRST_LIST_LIMIT: Duration = Duration::from_secs(60);
+
+/// How many media players are followed that no Remote uses.
+const MAX_FOLLOWED: usize = 200;
+
+/// How long Home Assistant may take to confirm that it starts or ends following them.
+const FOLLOW_LIMIT: Duration = Duration::from_secs(10);
 
 /// What Home Assistant has to know of the Remotes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,7 +139,7 @@ pub(crate) enum Step {
     /// answered.
     Overdue,
     /// The display information and the pipelines are read, or cannot be.
-    Informed(Info),
+    Informed(Box<Info>),
 }
 
 pub(crate) struct Catalog<'a> {
@@ -165,6 +172,60 @@ pub(crate) struct Catalog<'a> {
     offered: HashMap<String, Offered>,
     /// The requests of a Remote that wait for the answer of Home Assistant.
     waiting: Vec<oneshot::Sender<()>>,
+    /// The media players no Remote uses, but that can be in a group with one that is used.
+    following: Option<Following>,
+}
+
+/// A subscription of Home Assistant itself. The component reports only what a Remote uses, and would
+/// add these players to the entities the user has chosen for it.
+struct Following {
+    key: Key,
+    players: Vec<String>,
+    /// Their last states: an event has only what is different.
+    states: HashMap<String, EntityState>,
+}
+
+/// Reads an event in its short form: `a` has whole states, `c` what has changed with `+` and `-`,
+/// and `r` the entities that are gone. Returns the new states, and the identifiers of those gone.
+fn read_short(
+    known: &mut HashMap<String, EntityState>,
+    event: &Value,
+) -> (Vec<EntityState>, Vec<String>) {
+    let mut touched = BTreeSet::new();
+    for (id, state) in event["a"].as_object().into_iter().flatten() {
+        let new = EntityState {
+            entity_id: id.clone(),
+            state: state["s"].as_str().unwrap_or_default().to_owned(),
+            attributes: state["a"].as_object().cloned().unwrap_or_default(),
+        };
+        known.insert(id.clone(), new);
+        touched.insert(id);
+    }
+    for (id, change) in event["c"].as_object().into_iter().flatten() {
+        let Some(entity) = known.get_mut(id) else {
+            continue;
+        };
+        let (new, gone) = (&change["+"], &change["-"]);
+        if let Some(state) = new["s"].as_str() {
+            state.clone_into(&mut entity.state);
+        }
+        let attributes = new["a"].as_object().cloned().unwrap_or_default();
+        entity.attributes.extend(attributes);
+        for name in gone["a"].as_array().into_iter().flatten() {
+            entity.attributes.remove(name.as_str().unwrap_or_default());
+        }
+        touched.insert(id);
+    }
+    let states = touched.into_iter().filter_map(|id| known.get(id));
+    let states = states.cloned().collect();
+    let gone = event["r"].as_array().into_iter().flatten();
+    let gone: Vec<String> = gone
+        .filter_map(|id| Some(id.as_str()?.to_owned()))
+        .collect();
+    for id in &gone {
+        known.remove(id);
+    }
+    (states, gone)
 }
 
 /// The connection cannot go on: the driver stops, or the client does.
@@ -200,6 +261,7 @@ impl<'a> Catalog<'a> {
             chosen: false,
             offered: HashMap::new(),
             waiting: Vec::new(),
+            following: None,
         }
     }
 
@@ -233,7 +295,7 @@ impl<'a> Catalog<'a> {
             }
         };
         tokio::select! {
-            info = informed => Step::Informed(info),
+            info = informed => Step::Informed(Box::new(info)),
             () = overdue => Step::Overdue,
         }
     }
@@ -247,7 +309,7 @@ impl<'a> Catalog<'a> {
                 self.read(Then::Whole);
                 Ok(())
             }
-            Step::Informed(info) => self.informed(info).await,
+            Step::Informed(info) => self.informed(*info).await,
         }
     }
 
@@ -280,6 +342,9 @@ impl<'a> Catalog<'a> {
             self.read(Then::States);
         } else if translated && self.started {
             self.read(Then::Nothing);
+        }
+        if changed && self.loaded {
+            return self.follow().await;
         }
         Ok(())
     }
@@ -328,11 +393,12 @@ impl<'a> Catalog<'a> {
                 self.assistant_changed().await?;
             }
         }
-        if let Some(display) = display
-            && display != *self.display
-        {
-            *self.display = display;
-            self.outdated = true;
+        if let Some(display) = display {
+            self.commands.set_registry(display.players());
+            if display != *self.display {
+                *self.display = display;
+                self.outdated = true;
+            }
         }
         let then = match fetch.then {
             Then::Nothing => return Ok(()),
@@ -430,7 +496,10 @@ impl<'a> Catalog<'a> {
         let (read, offered) = (states.len(), list.len());
         if whole {
             let entities = &self.offered;
-            self.commands.retain(|id| entities.contains_key(id));
+            // They are read later. Until then what is known of them holds, also after a standby.
+            let others: HashSet<String> = self.others().into_iter().collect();
+            let known = |id: &str| entities.contains_key(id) || others.contains(id);
+            self.commands.retain(known);
             list.replace_all().await.map_err(failed)?;
             info!(read, offered, "the entities of Home Assistant are loaded");
         } else {
@@ -439,8 +508,9 @@ impl<'a> Catalog<'a> {
         }
         self.loaded = true;
         self.due = None;
+        self.report_groups().await?;
         self.up_to_date();
-        Ok(())
+        self.follow().await
     }
 
     /// The entities a user has chosen for the Remote in Home Assistant, with their states. The next
@@ -452,7 +522,7 @@ impl<'a> Catalog<'a> {
         );
         self.list(states).apply().await.map_err(failed)?;
         self.chosen = true;
-        Ok(())
+        self.report_groups().await
     }
 
     /// An entity is new, or its state or anything else about it has changed.
@@ -470,7 +540,11 @@ impl<'a> Catalog<'a> {
         if list.is_empty() {
             return Ok(());
         }
-        list.apply().await.map_err(failed)
+        list.apply().await.map_err(failed)?;
+        if !entity.entity_id.starts_with("media_player.") {
+            return Ok(());
+        }
+        self.report_groups().await
     }
 
     /// An entity is gone, or has another identifier now.
@@ -480,11 +554,96 @@ impl<'a> Catalog<'a> {
         };
         info!(entity_id, "the entity was removed from Home Assistant");
         self.commands.retain(|id| id != entity_id);
-        offered.remove().await.map_err(failed)
+        offered.remove().await.map_err(failed)?;
+        self.report_groups().await
+    }
+
+    /// Sends what has changed for the media players in a group with one that has changed.
+    async fn report_groups(&mut self) -> Result<(), ConnectError> {
+        for (id, update) in self.commands.group_changes() {
+            if let Some(Offered::MediaPlayer(player)) = self.offered.get(&id) {
+                player.update(update).await.map_err(failed)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The media players no Remote uses, whose states are needed for one that is used. Without the
+    /// component every state is reported.
+    fn others(&self) -> Vec<String> {
+        if !self.component {
+            return Vec::new();
+        }
+        self.commands.other_players(&self.remote.used)
+    }
+
+    /// Follows the players that are needed now.
+    async fn follow(&mut self) -> Result<(), ConnectError> {
+        let mut players = self.others();
+        let following = self.following.as_ref();
+        let followed = following.map_or(&[][..], |following| &following.players);
+        if players.len() > MAX_FOLLOWED {
+            players.truncate(MAX_FOLLOWED);
+            if players != followed {
+                warn!("too many media players: only {MAX_FOLLOWED} are known for groups");
+            }
+        }
+        if players == followed {
+            return Ok(());
+        }
+        if let Some(before) = self.following.take() {
+            let client = self.client.clone();
+            // The answer is of no interest, and the events go on meanwhile.
+            tokio::spawn(async move { client.unsubscribe(before.key, FOLLOW_LIMIT).await });
+        }
+        if players.is_empty() {
+            return Ok(());
+        }
+        debug!(
+            players = players.len(),
+            "following media players for groups"
+        );
+        let key = self.client.new_key();
+        let mut fields = Fields::new();
+        fields.insert("entity_ids".into(), players.clone().into());
+        self.following = Some(Following {
+            key,
+            players,
+            states: HashMap::new(),
+        });
+        let sent = self
+            .client
+            .subscribe(key, "subscribe_entities", fields, FOLLOW_LIMIT);
+        sent.await.or_else(ended)
+    }
+
+    /// Something happened with a subscription. Says whether it was the one for the followed players.
+    pub(crate) async fn followed(&mut self, key: Key, what: &Update) -> Result<bool, ConnectError> {
+        let following = self.following.as_mut();
+        let Some(following) = following.filter(|following| following.key == key) else {
+            return Ok(false);
+        };
+        match what {
+            Update::Started => {}
+            Update::Refused(error) => {
+                warn!(%error, "the media players no Remote uses are not known for groups");
+            }
+            Update::Event(event) => {
+                let (states, gone) = read_short(&mut following.states, event);
+                self.commands.learn_players(&states);
+                if !gone.is_empty() {
+                    self.commands
+                        .retain(|id| !gone.iter().any(|gone| gone == id));
+                }
+                self.report_groups().await?;
+            }
+        }
+        Ok(true)
     }
 
     /// The entities that are offered of these.
     fn list(&mut self, states: &[EntityState]) -> EntityList {
+        self.commands.learn_players(states);
         let mut list = self.hub.entity_list();
         for state in states {
             match entities::put(&mut list, state, &self.commands, self.display) {
@@ -512,6 +671,8 @@ fn ended(error: RequestError) -> Result<(), ConnectError> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn view(name: &str, used: &[&str], everything: bool) -> RemoteView {
@@ -527,6 +688,40 @@ mod tests {
     fn a_request_names_the_used_entities_unless_a_remote_uses_none() {
         assert_eq!(view("a", &["switch.a"], false).asked(), ["switch.a"]);
         assert_eq!(view("a", &["switch.a"], true).asked(), [""; 0]);
+    }
+
+    #[test]
+    fn a_followed_player_is_read_from_what_is_different() {
+        let mut known = HashMap::new();
+        let player = |state: &str, attributes: Value| EntityState {
+            entity_id: "media_player.a".into(),
+            state: state.into(),
+            attributes: attributes.as_object().expect("an object").clone(),
+        };
+        let mut read = |event: Value| read_short(&mut known, &event);
+        let first =
+            json!({"a": {"media_player.a": {"s": "playing", "a": {"volume_level": 0.4, "x": 1}}}});
+        let expected = player("playing", json!({"volume_level": 0.4, "x": 1}));
+        assert_eq!(read(first), (vec![expected], vec![]));
+        let change = json!({"c": {
+            "media_player.a": {"+": {"a": {"volume_level": 0.2}, "lu": 1.5}, "-": {"a": ["x"]}},
+            "media_player.unknown": {"+": {"s": "on"}},
+        }});
+        let expected = player("playing", json!({"volume_level": 0.2}));
+        assert_eq!(read(change), (vec![expected], vec![]));
+        let change = json!({"c": {"media_player.a": {"+": {"s": "idle"}}}});
+        let expected = player("idle", json!({"volume_level": 0.2}));
+        assert_eq!(read(change), (vec![expected], vec![]));
+        let gone = json!({"r": ["media_player.a"]});
+        assert_eq!(read(gone), (vec![], vec!["media_player.a".to_owned()]));
+        // A form that is not known says nothing.
+        for odd in [
+            json!(null),
+            json!({"a": [], "c": 5, "r": {}}),
+            json!({"c": {"media_player.a": 1}}),
+        ] {
+            assert_eq!(read(odd), (vec![], vec![]));
+        }
     }
 
     #[test]
