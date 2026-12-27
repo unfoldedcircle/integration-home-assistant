@@ -7,7 +7,6 @@
 mod common;
 
 use std::io;
-use std::net::SocketAddr;
 use std::sync::Once;
 
 use common::{LIMIT, closed, config, connect, end, ms, next, ready};
@@ -17,7 +16,6 @@ use ha_client::{
     RequestError, Update,
 };
 use serde_json::{Value, json};
-use tokio::net::TcpSocket;
 use tokio::runtime::Handle;
 
 /// A request Home Assistant answers.
@@ -380,13 +378,10 @@ async fn no_task_is_left_after_the_last_handle_is_dropped() {
 #[tokio::test]
 async fn a_refused_connection_is_unreachable() {
     let ha = FakeHa::start().await;
-    // Taken, so that no other test gets it, but nobody listens.
-    let taken = TcpSocket::new_v4().expect("a socket");
-    let any = SocketAddr::from(([127, 0, 0, 1], 0));
-    taken.bind(any).expect("a port");
-    let address = taken.local_addr().expect("an address");
     let (client, mut events) = connect(Config {
-        url: format!("ws://{address}/api/websocket"),
+        // Nobody listens on it, and no other test gets it: the system gives away only ports from 1024
+        // on. One that is bound without listening does not do, macOS lets a connection to it hang.
+        url: "ws://127.0.0.1:1/api/websocket".to_owned(),
         ..config(&ha)
     });
     match end(&mut events).await {
