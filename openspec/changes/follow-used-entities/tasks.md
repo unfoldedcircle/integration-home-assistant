@@ -5,8 +5,8 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 ## 1. Gates
 
 - [x] 1.1 **Gate:** the changes `entity-catalog`, `entities-values` and `speaker-groups` are archived. `openspec validate follow-used-entities --strict` then reports no delta that an archive would refuse.
-- [ ] 1.2 **Gate:** the SDK has a list of entities for a part of a hub that makes it loaded, and a refresh for a request that waited for the load (design, "What the SDK does not provide"). An issue in integration-rust-sdk, a row in section 4 of `docs/sdk-migration/PLAN.md`, and `Cargo.toml` with the new revision of both crates.
-- [ ] 1.3 FU-1 of the design is confirmed by the maintainers, with the SDK issue of 1.2. FU-2 and FU-3 are decided.
+- [ ] 1.2 **Gate:** the SDK has a list of entities for a part of a hub that makes it loaded, and a refresh for a request that waited for the load (design, "What the SDK does not provide"). The issue is [#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253), P17 in section 5 of `docs/sdk-migration/PLAN.md`. Open: `Cargo.toml` with the new revision of both crates.
+- [x] 1.3 FU-1, FU-2 and FU-3 of the design are decided.
 
 ## 2. Client (`crates/ha-client`)
 

@@ -54,7 +54,7 @@ Two things are missing, and are asked of the SDK as one request (gate, task 1.2)
 2. **A refresh for a request that waited for the load.** Today the refresh is not called for a hub that is not loaded, since the driver reads the whole list anyway. With a part of the list, a request for
    the available entities that came while the driver connected would be answered with what the registry has: right after a setup, an empty list. Needed: such a request gets its refresh before the answer.
 
-How the SDK tells "loaded with a part" from "loaded with all" for the answer 503 (ADR 0003 item 9) is part of that request.
+The request is [#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253). As long as the whole list was never given, a request for the available entities whose refresh fails or takes too long is answered with 503 and `ENTITIES_LOADING`, and so is a command for an entity the driver does not have.
 
 ## Goals / Non-Goals
 
@@ -95,7 +95,7 @@ When the used set grows, the first event of the new subscription has the state o
 
 ### D4. The whole list is read when a Remote asks for it
 
-A request for the available entities reads `get_states` and gives the result with `replace_all`, each time. A request for the entity states reads nothing: the subscription has kept them current. If
+A request for the available entities reads `get_states` and gives the result with `replace_all`, each time. A request for the entity states reads nothing: the subscription has kept them current. While a new subscription is on its way, the refresh waits for its first event, so that the answer has an entity a Remote subscribed to just before. If
 something is known to be outdated (an empty state, other display information), the subscription is sent again.
 
 Entities no Remote uses are therefore as old as the last request for the available entities. A Remote shows them only in the list to choose from, which it asks for.
@@ -174,9 +174,10 @@ requests it gets; the connection tests of `ha-client`. Device checks on a Remote
 
 ## Open Questions
 
-None that blocks the plan. To confirm by the maintainers before the implementation, where not decided yet:
+None. Decided by the maintainers:
 
-- **FU-1, the shape of the SDK addition.** The two items above are what the driver needs. Their names and whether they are one call belong to the SDK.
+- **FU-1, the shape of the SDK addition.** The two items above are what the driver needs. Their names and whether they are one call belong to the SDK. Proposed in [#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253) and confirmed by
+  the maintainer on 2026-12-27.
 - **FU-2, display information in the background (D5).** It changes when a new precision shows after a standby: a moment after the states, instead of with them. Confirmed by
   the maintainer on 2026-12-27.
 - **FU-3, connected after `auth_ok` (D8).** Decided by the maintainer on 2026-12-27.
