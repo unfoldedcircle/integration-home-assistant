@@ -119,6 +119,42 @@ fn wanted(entities: &[String], entity_id: &str) -> bool {
     entities.is_empty() || entities.iter().any(|entity| entity == entity_id)
 }
 
+/// The identifiers of `entity_ids`, as `cv.entity_ids` of Home Assistant takes them: a text is a
+/// list separated by commas, and each identifier is lowercased and has to be valid. One that is not
+/// refuses the request, with this text.
+fn entity_ids(value: &Value) -> Result<Vec<String>, String> {
+    let sent = match value {
+        Value::String(list) => list.split(',').map(|id| id.trim().to_owned()).collect(),
+        value => texts(value),
+    };
+    let checked = sent.into_iter().map(|sent| {
+        let entity_id = sent.to_lowercase();
+        match valid_entity_id(&entity_id) {
+            true => Ok(entity_id),
+            false => Err(format!(
+                "Entity ID {sent} is an invalid entity ID for dictionary value \
+                 @ data['entity_ids']"
+            )),
+        }
+    });
+    checked.collect()
+}
+
+/// `valid_entity_id` of Home Assistant: a domain and an object, both of `a` to `z`, digits and
+/// underscores, without an underscore at either end. Two underscores in a row are nowhere, since
+/// the check of the domain for them looks at the whole identifier.
+fn valid_entity_id(entity_id: &str) -> bool {
+    let part = |part: &str| {
+        let allowed = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_';
+        !part.is_empty()
+            && !part.starts_with('_')
+            && !part.ends_with('_')
+            && part.bytes().all(allowed)
+    };
+    let parts = entity_id.split_once('.');
+    !entity_id.contains("__") && parts.is_some_and(|(domain, object)| part(domain) && part(object))
+}
+
 /// A time of a state as the short form has it: the seconds since 1970, with their fraction.
 fn seconds(time: &Value) -> Value {
     let time = OffsetDateTime::parse(time.as_str().unwrap_or_default(), &Rfc3339)
@@ -267,7 +303,7 @@ impl State {
             }
             "subscribe_entities" => {
                 check(message, &[], &[("entity_ids", Kind::Texts)])?;
-                let entities = texts(&message["entity_ids"]);
+                let entities = entity_ids(&message["entity_ids"])?;
                 let states: Value = self
                     .entities
                     .states

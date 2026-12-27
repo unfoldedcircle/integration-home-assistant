@@ -276,6 +276,69 @@ async fn the_short_form_of_no_named_entities_has_all() {
 }
 
 #[tokio::test]
+async fn an_identifier_that_is_none_refuses_the_subscription() {
+    let ha = FakeHa::start().await;
+    ha.set_state("light.a", "on", json!({}));
+    let mut client = Client::connect(&ha).await;
+    let odd = [
+        "assist",
+        "",
+        ".a",
+        "light.",
+        "a.b.c",
+        "_light.a",
+        "light_.a",
+        "light._a",
+        "light.a_",
+        "light.a__b",
+        "li__ght.a",
+        "light.a-b",
+        "light.a b",
+        " light.a",
+        "light.\u{e4}",
+    ];
+    for id in odd {
+        let members = json!({"entity_ids": ["light.a", id]});
+        let (code, text) = client.refused("subscribe_entities", members).await;
+        assert_eq!(code, "invalid_format", "{id:?}");
+        assert!(text.contains("entity_ids"), "{text}");
+    }
+    let members = json!({"entity_ids": "light.a,assist"});
+    let (code, _) = client.refused("subscribe_entities", members).await;
+    assert_eq!(code, "invalid_format");
+    // Nothing is subscribed.
+    ha.set_state("light.a", "off", json!({}));
+    client.nothing_more().await;
+}
+
+#[tokio::test]
+async fn the_identifiers_of_a_subscription_are_lowercased() {
+    let ha = FakeHa::start().await;
+    let ids = ["light.a", "1.2", "a_b.c_d_1"];
+    for id in ids {
+        ha.set_state(id, "on", json!({}));
+    }
+    let mut client = Client::connect(&ha).await;
+    let lists = [
+        json!(["LIGHT.A", "1.2", "A_b.C_d_1"]),
+        json!("Light.A, 1.2 ,a_b.c_d_1"),
+    ];
+    for list in lists {
+        let members = json!({"entity_ids": list});
+        let id = client.ask("subscribe_entities", members).await;
+        assert_eq!(client.next().await, result_of(id, &Value::Null));
+        let first = client.event(id).await;
+        assert_eq!(first["a"].as_object().map(serde_json::Map::len), Some(3));
+        ha.set_state("light.a", "off", json!({}));
+        assert_eq!(client.event(id).await["c"]["light.a"]["+"]["s"], "off");
+        ha.set_state("light.a", "on", json!({}));
+        client.event(id).await;
+        let end = json!({"subscription": id});
+        client.request("unsubscribe_events", end).await;
+    }
+}
+
+#[tokio::test]
 async fn the_short_form_has_one_time_of_a_change() {
     let ha = FakeHa::start().await;
     ha.set_clock_offset(3600);
