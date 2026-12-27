@@ -125,7 +125,8 @@ impl HomeAssistant {
         &self.connector.hub
     }
 
-    /// The client of the connection, if there is one that can be used.
+    /// The client of the connection, if there is one that can be used: Home Assistant has accepted
+    /// its token.
     #[must_use]
     pub fn client(&self) -> Option<HaClient> {
         self.connector.client.borrow().clone()
@@ -263,7 +264,7 @@ struct Connector {
     remotes: Remotes,
     /// What was last known of the Remote.
     remote: Mutex<RemoteView>,
-    /// The client of the connection, while it can be used.
+    /// The client of the connection, from the moment Home Assistant has accepted its token.
     client: watch::Sender<Option<HaClient>>,
     /// The way of a refresh to the connection.
     refresh: watch::Sender<Option<mpsc::Sender<Refresh>>>,
@@ -370,12 +371,17 @@ impl Connector {
                 }
             };
             match event {
-                Some(Event::Ready { component }) => {
+                // A command needs no more than this (ADR 0006 item 2): it does not wait for the answer
+                // about the component, nor for the states.
+                Some(Event::Authenticated { .. }) => {
                     info!(attempts, after = ?since.elapsed(), "connected to Home Assistant");
                     usable = true;
-                    lent.set(client.clone(), refresh.clone());
+                    lent.set_client(client.clone());
                     link.connected().await;
                     self.usable.send_replace(current.number);
+                }
+                Some(Event::Ready { component }) => {
+                    lent.set_refresh(refresh.clone());
                     catalog.start(component);
                 }
                 Some(Event::Ended(EndReason::Unauthorized)) => {
@@ -405,11 +411,7 @@ impl Connector {
                 Some(Event::ComponentEntities(states)) => catalog.chosen(&states).await?,
                 // A replaced request for states is one the catalog has replaced itself. It reads the
                 // states with a request of its own so far, and not from the subscription.
-                Some(
-                    Event::Authenticated { .. }
-                    | Event::StatesReplaced { .. }
-                    | Event::FirstStates { .. },
-                ) => {}
+                Some(Event::StatesReplaced { .. } | Event::FirstStates { .. }) => {}
                 Some(Event::Subscription { key, what }) => {
                     if !catalog.followed(key, &what).await? {
                         self.voice.update(key, what);
@@ -437,8 +439,13 @@ impl Connector {
 struct Lent<'a>(&'a Connector);
 
 impl Lent<'_> {
-    fn set(&self, client: HaClient, refresh: mpsc::Sender<Refresh>) {
+    /// For the commands and the voice sessions, once Home Assistant has accepted the token.
+    fn set_client(&self, client: HaClient) {
         self.0.client.send_replace(Some(client));
+    }
+
+    /// For the requests of a Remote, once the catalog knows where the states come from.
+    fn set_refresh(&self, refresh: mpsc::Sender<Refresh>) {
         self.0.refresh.send_replace(Some(refresh));
     }
 }

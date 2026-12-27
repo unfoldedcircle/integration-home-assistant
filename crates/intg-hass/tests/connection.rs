@@ -305,6 +305,36 @@ async fn a_refused_subscription_is_tried_again() {
 }
 
 #[tokio::test]
+async fn a_connection_that_ends_before_the_answer_about_the_component_leaves_nothing_behind() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+
+    // Usable for a command, and nothing is known of the entities yet.
+    ha.hold("unfoldedcircle/info");
+    event(&mut remote, "exit_standby").await;
+    driver.usable().await;
+    ha.refuse_connections(true);
+    ha.drop_connections();
+    refused(&ha).await;
+    assert!(driver.home_assistant.client().is_none());
+    let answer = remote.request("entity_command", switch_on()).await;
+    assert_eq!(answer.expect("an answer")["code"], 503);
+    assert_eq!(ha.messages("call_service"), Vec::<Value>::new());
+
+    ha.release("unfoldedcircle/info");
+    ha.refuse_connections(false);
+    driver.usable().await;
+    let answer = remote.request("entity_command", switch_on()).await;
+    assert_eq!(answer.expect("an answer")["code"], 200);
+    ha.expect_message("call_service").await;
+}
+
+#[tokio::test]
 async fn an_unanswered_heartbeat_ends_the_connection_and_the_driver_connects_again() {
     let ha = FakeHa::start().await;
     let driver = Driver::with(&ha, TOKEN, |c| {
@@ -402,19 +432,27 @@ async fn the_command_that_wakes_the_remote_waits_for_the_connection() {
     event(&mut remote, "enter_standby").await;
     ha.expect_end().await;
 
-    // The connection is open, and not usable before the subscription is confirmed.
-    ha.hold("subscribe_events");
+    // The connection is open, and not usable before Home Assistant has accepted the token.
+    ha.hold("auth");
+    ha.hold("unfoldedcircle/info");
+    ha.skip_record();
+    let subscriptions = ha.messages("subscribe_events").len();
     event(&mut remote, "exit_standby").await;
-    ha.expect_client().await;
+    ha.expect("an attempt", |entry| entry.activity == Activity::Opened)
+        .await;
     let command = remote.send_request("entity_command", switch_on()).await;
     let command = command.expect("sent");
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(ha.messages("call_service"), Vec::<Value>::new());
 
-    ha.release("subscribe_events");
+    // It needs no more than that: neither the answer about the component nor a subscription.
+    ha.release("auth");
     let answer = remote.expect_response(command).await.expect("an answer");
     assert_eq!(answer["code"], 200, "{answer}");
     ha.expect_message("call_service").await;
+    assert_eq!(ha.messages("subscribe_events").len(), subscriptions);
+    ha.release("unfoldedcircle/info");
+    ha.expect_message("subscribe_events").await;
 }
 
 /// The driver is suspended while the Remote sleeps. When it goes on, it reads the wake-up and the
@@ -452,9 +490,11 @@ async fn a_command_is_refused_when_the_connection_takes_too_long() {
     event(&mut remote, "enter_standby").await;
     ha.expect_end().await;
 
-    ha.hold("subscribe_events");
+    ha.hold("auth");
+    ha.skip_record();
     event(&mut remote, "exit_standby").await;
-    ha.expect_client().await;
+    ha.expect("an attempt", |entry| entry.activity == Activity::Opened)
+        .await;
     let sent = Instant::now();
     let answer = remote.request("entity_command", switch_on()).await;
     let answer = answer.expect("an answer");
@@ -463,7 +503,7 @@ async fn a_command_is_refused_when_the_connection_takes_too_long() {
     assert!(waited > Duration::from_secs(1) && waited < Duration::from_secs(2));
 
     // It is not sent later.
-    ha.release("subscribe_events");
+    ha.release("auth");
     driver.usable().await;
     tokio::time::sleep(QUIET).await;
     assert_eq!(ha.messages("call_service"), Vec::<Value>::new());
