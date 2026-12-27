@@ -15,8 +15,8 @@ after it.
 | ID | Check | Where | Result |
 |---|---|---|---|
 | 4.1 | The first setup of entities: the list, adding several entities one after the other, with and without the component | Desktop | |
-| 4.2 | An entity in use is removed from Home Assistant and added again: unavailable, then usable | Desktop | |
-| 4.3 | Restart Home Assistant while the Remote is awake: what the user interface shows until all entities are back (EC-1) | Desktop | |
+| 4.2 | An entity in use is removed from Home Assistant and added again: unavailable, then usable | Desktop | ok (2026-12-27, desktop, without the component, driver `b479e2d`, core `0.89.0-bt-13-g5609117`). A toggle helper: unavailable once deleted, back by itself once created again, and its state changes again |
+| 4.3 | Restart Home Assistant while the Remote is awake: what the user interface shows until all entities are back (EC-1) | Desktop | ok (2026-12-27, desktop, without the component, driver `b479e2d`, core `0.89.0-bt-13-g5609117`). A light, a sensor, a button and a media player were unavailable for 70 to 105 seconds, and all came back by themselves. Two of them had their last state for a second in between |
 | 4.4 | Standby and wake-up with the button of an entity; how often the log shows more than one attempt (EM-13) | Remote | |
 | 4.5 | With the component and two Remotes: both keep their entities | Remote, or two simulated ones | |
 

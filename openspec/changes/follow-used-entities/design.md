@@ -155,6 +155,7 @@ Failure Mode Analysis:
 - [A used entity changes between `unsubscribe_events` and the new subscription] → The first event of the new one has its state.
 - [A Remote sends its subscriptions in several messages after a wake-up] → Each one replaces the subscription. The states come again with each; they are a few kB. Only what is different is sent to a Remote.
 - [Home Assistant is still starting, and a used entity is not there yet] → It is missing in the first event and is removed, as with `get_states` today. It comes with an `a` event when it is there, and is offered again.
+  Between the connection and the first event a Remote shows the last state for a moment, as today. Seen in the device check 4.3 of `entity-catalog`.
 - [The component is found after the own subscription] → The subscription is ended and the kept states are dropped, before the component is subscribed.
 - [A request for the available entities comes while the driver connects] → With item 2 of the SDK request it gets its refresh. Without it the answer would be incomplete: this is why the change is gated.
 - [The display information has changed during a standby] → The first states are converted with the old one. A moment later the entities are given again with the new one; a Remote gets the definitions that differ.
