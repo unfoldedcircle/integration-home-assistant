@@ -42,8 +42,8 @@ url = "2"
 # The WebSocket transport, also used by crates/legacy in its version for Actix.
 ucr-ws-client = { git = "https://github.com/unfoldedcircle/ucr-ws-client", tag = "v0.4.0", default-features = false }
 # The SDK, pinned to a revision while it is unreleased (ADR 0002). Both crates together.
-ucr-integration = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "2803f5f1aaaab185f6f263145714460150a51281", default-features = false }
-ucr-integration-testing = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "2803f5f1aaaab185f6f263145714460150a51281" }
+ucr-integration = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "e04c7f87a9c9382f7a08ab9b131dc1f96f2c9a4e", default-features = false }
+ucr-integration-testing = { git = "https://github.com/unfoldedcircle/integration-rust-sdk", rev = "e04c7f87a9c9382f7a08ab9b131dc1f96f2c9a4e" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

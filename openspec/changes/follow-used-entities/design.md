@@ -93,6 +93,9 @@ the other entities stay as they were. With no used entity the list is empty and 
 
 When the used set grows, the first event of the new subscription has the state of the new entity, and the catalog gives it the same way. An entity the registry does not have yet is added by it.
 
+The call is `EntityList::replace` with the used identifiers. An entity of the list that is not among them is taken with a warning, so the identifier of the voice assistant is named as well when it is in the
+list.
+
 ### D4. The whole list is read when a Remote asks for it
 
 A request for the available entities reads `get_states` and gives the result with `replace_all`, each time. A request for the entity states reads nothing: the subscription has kept them current. While a new subscription is on its way, the refresh waits for its first event, so that the answer has an entity a Remote subscribed to just before. If
