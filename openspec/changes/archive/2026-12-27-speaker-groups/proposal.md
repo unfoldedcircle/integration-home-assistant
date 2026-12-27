@@ -5,7 +5,7 @@
 Users want to group speakers from the Remote, as Home Assistant and the apps of multi-room systems allow. The Integration API gets speaker groups and a
 playback transfer for the media player ([core-api#123](https://github.com/unfoldedcircle/core-api/pull/123)), and the SDK the types for them
 ([integration-rust-sdk#144](https://github.com/unfoldedcircle/integration-rust-sdk/pull/144)). The
-[migration plan](../../../docs/sdk-migration/PLAN.md) has speaker groups as a change of their own on the SDK (D-MP-1).
+[migration plan](../../../../docs/sdk-migration/PLAN.md) has speaker groups as a change of their own on the SDK (D-MP-1).
 
 **Gates:** the contract of core-api#123 is agreed, and the SDK has integration-rust-sdk#145. Until then the implementation can use a revision of that pull request and is not merged.
 

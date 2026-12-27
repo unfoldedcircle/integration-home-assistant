@@ -60,6 +60,10 @@ hand-edit it; it grows and changes when a change is archived.
 - A change is **archived after its pull request has merged**, not in that pull request: archiving
   merges its spec deltas into `openspec/specs/` and moves the folder to `openspec/changes/archive/`,
   which would claim behaviour that has not been merged.
+- A **device check** that is still open does not hold up the archive. It moves to a list with its result, and the
+  tasks of the change name it as a plain bullet under "Workflow follow-up", never as done. For the move to the SDK
+  the list is [DEVICE-CHECKS.md](sdk-migration/DEVICE-CHECKS.md), and gate G2 needs a result for each. A check that
+  fails leads to a fix or a new change; the archived one stays as it is.
 - `CHANGELOG.md` stays the user-facing record of every release; the archived change is the
   engineering record.
 

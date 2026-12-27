@@ -126,6 +126,36 @@ component, and SHALL NOT offer them because of the subscription.
 - **WHEN** a Remote that uses only `media_player.living_room` connects
 - **THEN** the driver sends one `subscribe_entities` with the living room, and one with the kitchen and the bedroom
 
+### Requirement: The states do not wait for changed display information
+
+Without the component the driver SHALL read the display information once after each connection, and for each request of a Remote for the available entities
+before it answers. The states of a connection SHALL NOT wait for it: until it is read, the one read last from this Home Assistant SHALL be used. When what was read is not what was used, the driver
+SHALL send its subscription again.
+
+#### Scenario: Wake-up
+
+- **GIVEN** no component, and a driver that has read the display information on the connection before
+- **WHEN** it connects again, and a Remote asks for the entity states
+- **THEN** the answer does not wait for the display list
+
+#### Scenario: Precision changed during the standby
+
+- **GIVEN** no component, and a Remote that uses `sensor.energy_total`
+- **WHEN** its display precision is changed in Home Assistant while the Remote is in standby, and the Remote wakes up
+- **THEN** the Remote gets the sensor with the new option `decimals`, once the display list is read
+
+#### Scenario: First connection
+
+- **GIVEN** a driver that was just started
+- **WHEN** it connects to Home Assistant
+- **THEN** the states wait for the display information, at most 3 seconds
+
+#### Scenario: Precision changed while the Remote is awake
+
+- **GIVEN** no component, and a Remote that got `sensor.energy_total`
+- **WHEN** its display precision is changed in Home Assistant, and the Remote asks for the available entities
+- **THEN** the sensor in the answer has the new option `decimals`
+
 ## MODIFIED Requirements
 
 ### Requirement: The own subscription ends when the component is found later
@@ -187,30 +217,6 @@ when a Remote next asks for the available entities or the entity states, before 
 - **WHEN** its state becomes empty in Home Assistant, and the Remote then asks for the entity states
 - **THEN** the Remote gets no change before its request, and the answer has an empty text as value
 
-### Requirement: The states are read again when the display information has changed
-
-Without the component the driver SHALL read the display information once after each connection, and for each request of a Remote for the available entities
-before it answers. The states of a connection SHALL NOT wait for it: until it is read, the one read last from this Home Assistant SHALL be used. When what was read is not what was used, the driver
-SHALL send its subscription again.
-
-#### Scenario: Wake-up
-
-- **GIVEN** no component, and a driver that has read the display information on the connection before
-- **WHEN** it connects again, and a Remote asks for the entity states
-- **THEN** the answer does not wait for the display list
-
-#### Scenario: Precision changed during the standby
-
-- **GIVEN** no component, and a Remote that uses `sensor.energy_total`
-- **WHEN** its display precision is changed in Home Assistant while the Remote is in standby, and the Remote wakes up
-- **THEN** the Remote gets the sensor with the new option `decimals`, once the display list is read
-
-#### Scenario: First connection
-
-- **GIVEN** a driver that was just started
-- **WHEN** it connects to Home Assistant
-- **THEN** the states wait for the display information, at most 3 seconds
-
 ## REMOVED Requirements
 
 ### Requirement: Without the component the driver subscribes to all state changes
@@ -222,3 +228,8 @@ SHALL send its subscription again.
 
 **Reason**: Without the component the states of all entities were reported, and the players needed no subscription. That is no longer so.
 **Migration**: "The driver follows the players that can be grouped".
+
+### Requirement: The states are read again when the display information has changed
+
+**Reason**: The states of a connection no longer wait for the display information, and a request for the available entities reads all states each time.
+**Migration**: "The states do not wait for changed display information".

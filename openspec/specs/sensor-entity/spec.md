@@ -20,8 +20,8 @@ Its device class and its options are defined by the following requirements.
 #### Scenario: Temperature sensor
 
 - **GIVEN** `sensor.living_room_temperature` has the state `23.5`, the device class `temperature` and the unit of measurement `°C`
-- **WHEN** a Remote asks for the available entities
-- **THEN** the answer holds a sensor for it without features, with the state `ON`, the value 23.5 and the unit `°C`
+- **WHEN** a Remote asks for the available entities, subscribes to the sensor and asks for the entity states
+- **THEN** the sensor is offered without features, and has the state `ON`, the value 23.5 and the unit `°C`
 
 ### Requirement: The state of a sensor is ON unless Home Assistant has no value
 
@@ -76,9 +76,8 @@ does not know SHALL NOT count. A binary sensor SHALL never count as numeric.
 ### Requirement: The value of a numeric sensor is sent as a number
 
 For a numeric sensor whose state is a finite number, the attribute `value` SHALL be a JSON number,
-rounded to 15 significant digits to remove floating point artifacts, and without a fraction when
-it is a whole number. A state that is not a finite number SHALL be sent as text, as Home Assistant
-gives it.
+rounded to 15 significant digits to remove floating point artifacts. A state that is not a finite number SHALL be sent as text, as
+Home Assistant gives it.
 
 #### Scenario: Floating point artifact
 
@@ -88,7 +87,7 @@ gives it.
 #### Scenario: Whole number
 
 - **WHEN** `sensor.living_room_temperature` has the device class `temperature` and the state `23.0`
-- **THEN** the value is the number 23
+- **THEN** the value is the number 23, which may be written `23.0`
 
 #### Scenario: State that is no number
 
@@ -316,7 +315,8 @@ Remote formats and translates these.
 The driver SHALL ask a Remote for its localisation settings when the Remote connects to the
 driver and each time the Remote asks the driver to connect, and SHALL ask Home Assistant for the
 translations in the language of the answer, its `language_code`. Until a Remote has answered
-with a language code that is not empty, the language SHALL be English.
+with a language code that is not empty, the language SHALL be English. With several Remotes it
+SHALL be the one of the Remote that is awake and connected last.
 
 #### Scenario: German Remote
 
@@ -329,6 +329,12 @@ with a language code that is not empty, the language SHALL be English.
 - **GIVEN** no Remote has answered with its localisation settings
 - **WHEN** the driver reads the translations from Home Assistant
 - **THEN** it asks for them in the language `en`
+
+#### Scenario: Two Remotes
+
+- **GIVEN** a Remote with the language code `de_DE`, and one with `fr_FR` that connected later and is awake
+- **WHEN** the driver reads the translations from Home Assistant
+- **THEN** it asks for them in the language `fr`
 
 ### Requirement: The language code of the Remote is turned into a Home Assistant language
 
@@ -380,14 +386,14 @@ driver SHALL use the display precisions and send text values untranslated.
 ### Requirement: A change of a sensor is reported with its state, value and unit
 
 For a state change that Home Assistant reports for a sensor or a binary sensor, the driver SHALL
-report a change of the sensor with its new state, its value and its unit as this capability
-defines them, with the display precisions and the translations it has at that moment. The answers
-to a request for the available entities and for the entity states SHALL hold the same attributes.
+report what changed of its state, its value and its unit as this capability
+defines them, with the display precisions and the translations it has at that moment. The answer
+to a request for the entity states SHALL hold the same attributes.
 
 #### Scenario: New measurement
 
 - **WHEN** `sensor.heater_power`, with the device class `power` and the unit of measurement `W`, changes to the state `1234.5` in Home Assistant
-- **THEN** the Remote gets a change of `sensor.heater_power` with the state `ON`, the value 1234.5 and the unit `W`
+- **THEN** the Remote has the state `ON`, the value 1234.5 and the unit `W` for it
 
 #### Scenario: Sensor becomes unavailable
 
@@ -397,10 +403,10 @@ to a request for the available entities and for the entity states SHALL hold the
 ### Requirement: A command to a sensor is rejected
 
 A sensor has no commands. The driver SHALL answer a command of a Remote for a sensor with the
-result code 400 `BAD_REQUEST`, and SHALL call no service of Home Assistant.
+result code 501 `NOT_IMPLEMENTED`, and SHALL call no service of Home Assistant.
 
 #### Scenario: Command for a sensor
 
 - **GIVEN** the driver is connected to Home Assistant
 - **WHEN** a Remote sends a command for `sensor.living_room_temperature`
-- **THEN** the command is answered with 400 `BAD_REQUEST`, and nothing is sent to Home Assistant
+- **THEN** the command is answered with 501 `NOT_IMPLEMENTED`, and nothing is sent to Home Assistant

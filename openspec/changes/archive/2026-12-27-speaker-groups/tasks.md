@@ -31,13 +31,17 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 - [x] 5.2 With the component: the entities chosen for the Remote stay the same.
 - [x] 5.3 `CHANGELOG.md`, the README, and `docs/sdk-migration/DIFFERENCES.md`: speaker groups as new in the driver on the SDK. Progress in `docs/sdk-migration/PLAN.md`.
 
-## 6. Device checks (maintainers)
+## Workflow follow-up
+
+### 6. Device checks (maintainers)
+
+Open when this change was archived. They are tracked, with their results, in [docs/sdk-migration/DEVICE-CHECKS.md](../../../../docs/sdk-migration/DEVICE-CHECKS.md), and are a condition of gate G2.
 
 On a Remote with a firmware that supports groups, Home Assistant 2026.12 or newer, and Music Assistant with three players and a permanent group.
 
-- [ ] 6.1 Add, remove and set players, through the leader and through a follower, while playing. A player that is not configured on the Remote.
-- [ ] 6.2 The group volume with players of different levels: held keys, down to 0 and back, and a level changed at a player in between.
-- [ ] 6.3 The permanent group: its volume, and adding and removing a speaker, also one that is part of it permanently (SG-3).
-- [ ] 6.4 A transfer while playing and while paused, to a player alone and to a follower.
-- [ ] 6.5 With and without the Unfolded Circle component. With it, the selection of entities in Home Assistant is unchanged.
-- [ ] 6.6 `join`, `unjoin` and `set_group` with another integration, if a system is available.
+- 6.1 Add, remove and set players, through the leader and through a follower, while playing. A player that is not configured on the Remote.
+- 6.2 The group volume with players of different levels: held keys, down to 0 and back, and a level changed at a player in between.
+- 6.3 The permanent group: its volume, and adding and removing a speaker, also one that is part of it permanently (SG-3).
+- 6.4 A transfer while playing and while paused, to a player alone and to a follower.
+- 6.5 With and without the Unfolded Circle component. With it, the selection of entities in Home Assistant is unchanged.
+- 6.6 `join`, `unjoin` and `set_group` with another integration, if a system is available.

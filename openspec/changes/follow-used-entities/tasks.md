@@ -1,12 +1,12 @@
 # Tasks
 
-At the end of each group: the verification lines of `openspec/config.yaml`. Group 1 comes first. 2 and 3 are independent of each other. 4 needs both, 5 needs 4.
+At the end of each group: the verification lines of `openspec/config.yaml`. Group 1 comes first, except that 2 and 3 do not need the SDK and can start before 1.2 is done. 2 and 3 are independent of each other. 4 needs both, 5 needs 4.
 
 ## 1. Gates
 
-- [ ] 1.1 **Gate:** the changes `entity-catalog`, `entities-values` and `speaker-groups` are archived. `openspec validate follow-used-entities --strict` then reports no delta that an archive would refuse.
-- [ ] 1.2 **Gate:** the SDK has a list of entities for a part of a hub that makes it loaded, and a refresh for a request that waited for the load (design, "What the SDK does not provide"). An issue in integration-rust-sdk, a row in section 4 of `docs/sdk-migration/PLAN.md`, and `Cargo.toml` with the new revision of both crates.
-- [ ] 1.3 FU-1 and FU-2 of the design are confirmed by the maintainers. FU-3 is decided.
+- [x] 1.1 **Gate:** the changes `entity-catalog`, `entities-values` and `speaker-groups` are archived. `openspec validate follow-used-entities --strict` then reports no delta that an archive would refuse.
+- [ ] 1.2 **Gate:** the SDK has a list of entities for a part of a hub that makes it loaded, and a refresh for a request that waited for the load (design, "What the SDK does not provide"). The issue is [#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253), P17 in section 5 of `docs/sdk-migration/PLAN.md`. Open: `Cargo.toml` with the new revision of both crates.
+- [x] 1.3 FU-1, FU-2 and FU-3 of the design are decided.
 
 ## 2. Client (`crates/ha-client`)
 

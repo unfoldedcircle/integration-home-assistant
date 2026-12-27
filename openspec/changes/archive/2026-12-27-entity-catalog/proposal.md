@@ -3,8 +3,8 @@
 ## Why
 
 The driver on the SDK is connected to Home Assistant (M5) and offers nothing. This change (M6 of the
-[migration plan](../../../docs/sdk-migration/PLAN.md)) gives a Remote the entities of Home Assistant, as
-[ADR 0003](../../../docs/adr/0003-mirror-the-home-assistant-entities-in-the-sdk-registry.md) decided: the SDK has them all,
+[migration plan](../../../../docs/sdk-migration/PLAN.md)) gives a Remote the entities of Home Assistant, as
+[ADR 0003](../../../../docs/adr/0003-mirror-the-home-assistant-entities-in-the-sdk-registry.md) decided: the SDK has them all,
 and the driver keeps them current. It is the base of every entity type, and brings the two simplest ones.
 
 ## What Changes

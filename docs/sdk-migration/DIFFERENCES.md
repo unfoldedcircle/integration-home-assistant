@@ -4,7 +4,7 @@ Where the driver on the SDK behaves differently from the released one, and nobod
 that is possible, then with a pre-release `v0.30.0-*`.
 
 What was agreed already is not repeated here: it is in the [changelog](../../CHANGELOG.md) under "Unreleased", and in section 5.1 of the [migration plan](PLAN.md). The checks of the functions themselves
-are the open tasks of each change in [openspec/changes](../../openspec/changes).
+are the open tasks of each change in [openspec/changes](../../openspec/changes), and for archived changes the list of [device checks](DEVICE-CHECKS.md).
 
 **Setup of the tests**: a Remote with the driver, a Home Assistant server that can be restarted, and the log of the driver with `RUST_LOG=info`. The helpers of Home Assistant (*Settings > Devices & services > Helpers*)
 are enough for most entities. *Component* is the integration [Unfolded Circle for Home Assistant](https://github.com/JackJPowell/hass-unfoldedcircle).
@@ -15,7 +15,7 @@ are enough for most entities. *Component* is the integration [Unfolded Circle fo
 
 | ID | Released driver | Driver on the SDK | How to test | Result |
 |---|---|---|---|---|
-| EC-1 | While Home Assistant restarts, an entity keeps its last state until it is back | It is shown as unavailable until Home Assistant has it again | Show a page with several entities, restart Home Assistant and wait. How long is each unavailable, and do all come back by themselves? With and without the component | |
+| EC-1 | While Home Assistant restarts, an entity keeps its last state until it is back | It is shown as unavailable until Home Assistant has it again | Show a page with several entities, restart Home Assistant and wait. How long is each unavailable, and do all come back by themselves? With and without the component | ok, 2026-12-27, without the component: the difference stays. See 4.3 in the [device checks](DEVICE-CHECKS.md#entity-catalog) |
 | EC-2 | The Remote learns that a button is unavailable when it asks for the states again | It is told at once | Show a page with a button of a device that can be switched off, and switch the device off and on | |
 | EC-3 | With the component, on a Remote that uses no entity of Home Assistant yet: after choosing entities in Home Assistant, the next list of available entities has only those, and no voice assistant | It has all entities of Home Assistant, once | See [below](#ec-3-entities-chosen-in-home-assistant) | |
 | EB-2 | A thermostat keeps its features until the Remote reads the available entities again | Features and the temperature range follow the thermostat at once, for example the current temperature goes while it is unavailable | Show a thermostat, make it unavailable and available again, and change its mode. Also a thermostat in an activity | |
@@ -27,7 +27,7 @@ are enough for most entities. *Component* is the integration [Unfolded Circle fo
 
 | ID | Released driver | Driver on the SDK | How to test | Result |
 |---|---|---|---|---|
-| SG | Players that can be grouped have no group features | They have `grouping`, those of Music Assistant also `group_volume`, `group_mute` and `transfer_playback` ([speaker-groups](../../openspec/changes/speaker-groups/proposal.md)) | The device checks of the change, group 6 of its tasks. They need a Remote with a firmware that supports groups | |
+| SG | Players that can be grouped have no group features | They have `grouping`, those of Music Assistant also `group_volume`, `group_mute` and `transfer_playback` ([speaker-groups](../../openspec/changes/archive/2026-12-27-speaker-groups/proposal.md)) | The [device checks](DEVICE-CHECKS.md#speaker-groups) of the change. They need a Remote with a firmware that supports groups | |
 
 ## Only with two Remotes or a slow server
 

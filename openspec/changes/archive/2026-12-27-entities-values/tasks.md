@@ -23,8 +23,12 @@ At the end of each group: the verification lines of `openspec/config.yaml`.
 - [x] 4.2 Compare with the released driver: generated sensors, numbers and commands, and a real Home Assistant, reading only; recorded in the design.
 - [x] 4.3 Progress in `docs/sdk-migration/PLAN.md`. No `CHANGELOG.md` entry before the driver can be used (M8).
 
-## 5. Device checks (maintainers, with a Remote; can wait for M7d)
+## Workflow follow-up
 
-- [ ] 5.1 How a Remote shows a whole number that is written `21.0`: a sensor with and without decimal places, and a number.
-- [ ] 5.2 A slider whose range changes in Home Assistant while it is shown (EV-2).
-- [ ] 5.3 A sensor with translated texts, then another language on the Remote.
+### 5. Device checks (maintainers, with a Remote; can wait for M7d)
+
+Open when this change was archived. They are tracked, with their results, in [docs/sdk-migration/DEVICE-CHECKS.md](../../../../docs/sdk-migration/DEVICE-CHECKS.md), and are a condition of gate G2.
+
+- 5.1 How a Remote shows a whole number that is written `21.0`: a sensor with and without decimal places, and a number.
+- 5.2 A slider whose range changes in Home Assistant while it is shown (EV-2).
+- 5.3 A sensor with translated texts, then another language on the Remote.

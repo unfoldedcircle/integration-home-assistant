@@ -43,9 +43,7 @@ connects.
 - **WHEN** a Remote asks for the available entities
 - **THEN** the answer holds the entities of Home Assistant, and is not empty
 
-## MODIFIED Requirements
-
-### Requirement: The driver keeps the entities of Home Assistant
+### Requirement: The driver keeps the entities the Remotes use current
 
 After each connection to Home Assistant the driver SHALL read the states of the entities the Remotes use, and SHALL keep these current with the changes Home Assistant reports. An entity it offered before
 SHALL stay offered with what was known of it, except a used entity that Home Assistant no longer has. An entity that has not changed SHALL cause no message to a Remote, whatever the
@@ -69,12 +67,25 @@ number of entities. With the Home Assistant component, the entities are those th
 - **WHEN** the entity is removed from Home Assistant while the Remote is in standby, and the Remote wakes up
 - **THEN** the Remote is told that it is gone
 
+### Requirement: A change of an entity that is not followed is told when it is read
+
+Home Assistant reports only the entities the driver follows. For any other entity that is new, changed or removed, the driver SHALL do what "New, changed and removed entities are told at once" defines when it
+reads the states of all entities.
+
+#### Scenario: Unused entity removed
+
+- **GIVEN** no component, and a Remote that is awake and does not use `switch.garden_pump`
+- **WHEN** the entity is removed from Home Assistant, and the Remote asks for the available entities
+- **THEN** the Remote is told that it is gone, and the answer does not hold it
+
+## MODIFIED Requirements
+
 ### Requirement: New, changed and removed entities are told at once
 
 When Home Assistant reports an entity the driver does not offer yet, or one whose name, features, device class or options have
 changed, the driver SHALL send its definition to each Remote that is awake. When an entity is removed or gets another identifier, the driver
 SHALL tell the Remotes that it is gone. A Remote in standby SHALL be told after its wake-up, and one whose firmware does not know these messages
-with its next request. Home Assistant reports the entities the driver follows; for the others, the same SHALL happen when their states are read.
+with its next request.
 
 #### Scenario: New scene
 
@@ -100,3 +111,8 @@ with its next request. Home Assistant reports the entities the driver follows; f
 
 **Reason**: A Remote uses a small part of the entities, and every state change of the installation reached the driver.
 **Migration**: "Without the Home Assistant component the used entities are followed" and "Without the component all entities are read for a request for the available entities".
+
+### Requirement: The driver keeps the entities of Home Assistant
+
+**Reason**: After a connection the driver reads the states of the used entities only, and a second request for the available entities reads all states again.
+**Migration**: "The driver keeps the entities the Remotes use current" and "Without the component all entities are read for a request for the available entities".

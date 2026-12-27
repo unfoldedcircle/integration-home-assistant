@@ -54,14 +54,14 @@ Assistant, such as a text or an empty state, SHALL be reported as `UNKNOWN`.
 ### Requirement: The value of a number is the state of Home Assistant
 
 The attribute `value` SHALL be the state of Home Assistant as a number, rounded to 15 significant
-digits; a whole number SHALL be given without decimal places. The driver SHALL NOT round the
+digits. The driver SHALL NOT round the
 value to the step or limit it to the range. While the state of the number is `UNAVAILABLE` or
 `UNKNOWN`, `value` SHALL be `null`.
 
 #### Scenario: Whole number
 
 - **WHEN** `number.amplifier_volume` has the state `65.0` in Home Assistant
-- **THEN** the number has the value 65
+- **THEN** the number has the value 65, which may be written `65.0`
 
 #### Scenario: Calculated value of Home Assistant
 
@@ -206,29 +206,14 @@ unavailable or unknown SHALL be reported with the value `null`.
 - **WHEN** the number becomes `unavailable` in Home Assistant
 - **THEN** the Remote gets a change with the state `UNAVAILABLE` and the value `null`
 
-### Requirement: A changed value range reaches a Remote with the next reading of the entities
-
-When the range or the step of a number changes in Home Assistant, the driver SHALL send a Remote
-nothing about the options. The options SHALL have the new values in the next answer to a request
-for the available entities. Commands SHALL be processed with the new range from the state change
-on.
-
-#### Scenario: Maximum raised in Home Assistant
-
-- **GIVEN** `input_number.scene_intensity` was offered with `max` 100
-- **WHEN** its maximum is set to 200 in Home Assistant, and a Remote then sends `set_value` with the value 150
-- **THEN** the Remote gets no message about the options, and the driver calls `set_value` with the value 150
-
 ### Requirement: The commands use the range and the value Home Assistant last gave
 
 For the commands of a number the driver SHALL use the value range, the step and the value that
-Home Assistant last gave for it, with the entity states or with a state change, since the
-connection to Home Assistant was started, as `connection-lifecycle` defines it. Until Home
-Assistant has given them, the range and the value of the number SHALL count as not known.
+Home Assistant last gave for it, with the entity states or with a state change.
 
 #### Scenario: Value read with the entity states
 
-- **GIVEN** a Remote asked for the entity states, and Home Assistant returned `number.amplifier_volume` with the state `50` and the range 0 to 100
+- **GIVEN** the driver has read the states, and Home Assistant returned `number.amplifier_volume` with the state `50` and the range 0 to 100
 - **WHEN** the Remote sends the command `increment` for it
 - **THEN** the driver calls `set_value` with the value 51
 
@@ -286,23 +271,6 @@ step within its minimum and maximum. It SHALL be sent as a whole number.
 - **GIVEN** `counter.visitors` has the step 1 and no limits
 - **WHEN** a Remote sends `set_value` with the value 1000001.4
 - **THEN** the driver calls `counter.set_value` with the service data `value` 1000001
-
-### Requirement: The command set_value passes the value on while the range is not known
-
-While the range of the entity is not known, the driver SHALL send the value of `set_value` as it
-was given for a number and an input number, and rounded to a whole number for a counter.
-
-#### Scenario: Number whose range is not known
-
-- **GIVEN** Home Assistant has not given the range of `number.amplifier_volume` since the connection was started
-- **WHEN** a Remote sends `set_value` with the value 42.25
-- **THEN** the driver calls `number.set_value` with the service data `value` 42.25
-
-#### Scenario: Counter whose range is not known
-
-- **GIVEN** Home Assistant has not given the range of `counter.coffee_cups` since the connection was started
-- **WHEN** a Remote sends `set_value` with the value 4.6
-- **THEN** the driver calls `counter.set_value` with the service data `value` 5
 
 ### Requirement: The command set_value needs a numeric value
 
@@ -444,10 +412,20 @@ change with another value within that time SHALL NOT replace the expected value.
 ### Requirement: Other commands of a number are rejected
 
 A command for a number other than `set_value`, `increment` and `decrement` SHALL be answered with
-the result code 400 `BAD_REQUEST` and a text that lists these three commands, and no service
-SHALL be called.
+the result code 501 `NOT_IMPLEMENTED`, and no service SHALL be called.
 
 #### Scenario: Unknown command
 
 - **WHEN** a Remote sends the command `reset` for `counter.coffee_cups`
-- **THEN** the command is answered with 400 `BAD_REQUEST`, and nothing is sent to Home Assistant
+- **THEN** the command is answered with 501 `NOT_IMPLEMENTED`, and nothing is sent to Home Assistant
+
+### Requirement: A changed value range is told at once
+
+When the range or the step of a number changes in Home Assistant, the driver SHALL send the new definition as `entity-catalog` defines, and SHALL process
+commands with the new range from the state change on.
+
+#### Scenario: Maximum raised in Home Assistant
+
+- **GIVEN** `input_number.scene_intensity` was offered with `max` 100
+- **WHEN** its maximum is set to 200 in Home Assistant, and a Remote then sends `set_value` with the value 150
+- **THEN** the Remote gets the definition with `max` 200, and the driver calls `set_value` with the value 150

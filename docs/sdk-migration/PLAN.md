@@ -117,6 +117,7 @@ command stays answered once it is sent (ADR 0003).
 | P14 | A driver that was suspended before it has read `enter_standby` makes a new connection after the wake-up. **Done** ([#229](https://github.com/unfoldedcircle/integration-rust-sdk/issues/229)) | It could keep the dead connection, and the command of the button that woke the Remote went to it | D-CL-9 | M5 |
 | P15 | A command that a driver reads together with the wake-up waits for the connection. **Done** ([#234](https://github.com/unfoldedcircle/integration-rust-sdk/issues/234)) | The driver was suspended in standby, and the button that wakes the Remote is the command: it is refused, as today | D-CL-9 | M11 |
 | P16 | A retry policy that can be changed while the supervisor runs. **Done** ([#233](https://github.com/unfoldedcircle/integration-rust-sdk/issues/233)) | New reconnect delays of a setup | D-CL-7 | M8 |
+| P17 | A list for some entities of a hub that makes it loaded, and a refresh for a request for the available entities that waited for it ([#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253)) | Without the component, only the used entities are read after a connect | `entity-catalog` | `follow-used-entities` |
 
 Not prerequisites, because the SDK has them: a token for an external driver
 (`IntegrationBuilder::auth_token`, read by the driver from an environment variable, D-DR-11);
@@ -182,7 +183,7 @@ Order: M1 first. M2, then M3; M4 next to them. S1 and the SDK prerequisites run 
 After gate G1: M5, M6, then M7a to M7d, M8 and M9 in parallel, then M10 and M11.
 
 Speaker groups (#142, D-MP-1) use the support of the SDK and are a change of their own during or
-after the move, [`speaker-groups`](../../openspec/changes/speaker-groups/proposal.md); they are not a
+after the move, [`speaker-groups`](../../openspec/changes/archive/2026-12-27-speaker-groups/proposal.md); they are not a
 gate.
 
 ## 8. Verification
@@ -195,12 +196,13 @@ gate.
 | Parity | The same scripted scenarios against `crates/legacy` and `intg-hass`, both on `fake-ha`; the messages a Remote gets are compared, and every difference is a delta of a change or a defect |
 | Upgrade | Stored settings of every released format, and the token files, load with the same result |
 | Server | The driver against a real Home Assistant with a scripted Remote, as done for the fixes of the baseline |
-| Device | A checklist per change, run by the maintainers with a Remote and recorded in the change |
+| Device | A checklist per change, run by the maintainers with a Remote and recorded in the change. Checks that are still open when a change is archived move to [DEVICE-CHECKS.md](DEVICE-CHECKS.md) |
 
 **Gate G2**, all required for the final release:
 
 - Every baseline requirement is covered by a test or a signed-off device check; every difference
   is a delta in an archived change.
+- Every check in [DEVICE-CHECKS.md](DEVICE-CHECKS.md) has the result `ok`, or a decision of the maintainers.
 - An installation of the released driver upgrades in place: same entities, no new setup, also
   with connection data provided by the Remote.
 - The parity scenarios pass; the differences left are the decided ones. Those to be confirmed on a
@@ -265,7 +267,7 @@ Questions of this plan, decided with it:
 | 0 Plan and ADR 0002 | Done 2026-12-23; the branch `sdk-migration` exists |
 | 1 SDK prerequisites | P6, P7, P11 and P12 done 2026-12-23 (SDK `8dd17cb`); P14 done 2026-12-23 (`3c1f9ac`); P1 to P5 done 2026-12-23 (`ecdbc15`, [#230](https://github.com/unfoldedcircle/integration-rust-sdk/issues/230)); P15 and P16 done 2026-12-24 (`dc29673`) |
 | 2 Spikes | Done 2026-12-23; ADR 0003 (S1) and ADR 0004 (S2) accepted |
-| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` merged (#192, #207) and archived. M5 `connection-lifecycle` merged (#194, #212) and archived. M6 `entity-catalog` implemented. M7a `entities-basic` implemented. M7b `entities-values` implemented. M7c `remote-entity` implemented. M7d `media-player` implemented. M8 `setup-flow` implemented. M9 `voice-assist` merged (#216). M10 `runtime-and-release` implemented. `speaker-groups` implemented, open: the device checks |
+| 3 Migration changes | M1 `sdk-workspace` merged (#181), open: the image on other computers (task 5.2). M2 `ha-simulation` merged (#186) and archived. M3 `ha-client` merged (#189) and archived. M4 `settings-store` merged (#192, #207) and archived. M5 `connection-lifecycle` merged (#194, #212) and archived. M6 `entity-catalog` merged (#196) and archived, open: device checks. M7a `entities-basic` implemented. M7b `entities-values` merged (#200) and archived, open: device checks. M7c `remote-entity` implemented. M7d `media-player` implemented. M8 `setup-flow` implemented. M9 `voice-assist` merged (#216). M10 `runtime-and-release` implemented. `speaker-groups` merged (#226) and archived, open: device checks. `follow-used-entities` planned (#230), waits for the SDK (P17) |
 | 4 Cutover | Not started |
 
 Fixes on `main` to make again on the branch: none yet.
