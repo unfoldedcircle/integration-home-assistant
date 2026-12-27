@@ -9,10 +9,12 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::pin::Pin;
+#[cfg(test)]
+use std::sync::Arc;
 use std::time::Duration;
 
 use ha_client::{
-    EntityState, Fields, HaClient, Key, RequestError, ShortEvent, ShortStates, Update,
+    EntityState, Fields, HaClient, Key, RequestError, ShortEvent, ShortStates, Update, UsedEntities,
 };
 use tokio::sync::oneshot;
 use tokio::time::Instant;
@@ -45,7 +47,9 @@ pub(crate) struct RemoteView {
     pub(crate) name: String,
     /// The entities the Remotes use, sorted.
     pub(crate) used: Vec<String>,
-    /// A Remote uses none so far: it has to be offered every entity.
+    /// A Remote is subscribed to all entities: without the component, all are followed.
+    all: bool,
+    /// A Remote uses none so far, or all: the component has to offer it every entity.
     everything: bool,
     /// The language of the texts, as Home Assistant names it.
     language: String,
@@ -56,6 +60,7 @@ impl Default for RemoteView {
         Self {
             name: String::new(),
             used: Vec::new(),
+            all: false,
             everything: false,
             language: display::language(""),
         }
@@ -80,25 +85,45 @@ impl RemoteView {
         if let Some(code) = named.language.as_deref().filter(|code| !code.is_empty()) {
             self.language = display::language(code);
         }
+        self.set_used(remotes.iter().map(|remote| &remote.subscribed));
+    }
+
+    /// Takes what each Remote is subscribed to.
+    fn set_used<'a>(&mut self, subscribed: impl IntoIterator<Item = &'a Subscribed>) {
         let mut used = BTreeSet::new();
+        self.all = false;
         self.everything = false;
-        for remote in remotes {
-            match &remote.subscribed {
+        for subscribed in subscribed {
+            match subscribed {
                 Subscribed::Only(ids) if !ids.is_empty() => used.extend(ids.iter().cloned()),
                 // For all entities a Remote names none, and the component sends no changes for
                 // them, as today.
+                Subscribed::AllBut(_) => {
+                    self.all = true;
+                    self.everything = true;
+                }
+                // A Remote that uses nothing has not chosen its entities yet.
                 _ => self.everything = true,
             }
         }
         self.used = used.into_iter().collect();
     }
 
-    /// The entities a request for the states names. For none, the component gives all it has.
+    /// The entities a request to the component for the states names. For none, it gives all it has.
     fn asked(&self) -> Vec<String> {
         if self.everything {
             Vec::new()
         } else {
             self.used.clone()
+        }
+    }
+
+    /// What the client follows without the component: the used entities, or all while a Remote is
+    /// subscribed to all. A Remote that uses nothing adds nothing.
+    pub(crate) fn followed(&self) -> UsedEntities {
+        UsedEntities {
+            entities: self.used.clone(),
+            all: self.all,
         }
     }
 }
@@ -277,7 +302,10 @@ impl<'a> Catalog<'a> {
             return Ok(());
         }
         let renamed = remote.name != self.remote.name;
-        let changed = remote.used != self.remote.used;
+        // Whether a Remote is subscribed to all is for the subscription of the client. The component
+        // would be told the same entities again.
+        let changed =
+            remote.used != self.remote.used || (!self.component && remote.all != self.remote.all);
         let translated = remote.language != self.remote.language;
         let known = &self.remote.used;
         let grown = remote.used.iter().any(|id| !known.contains(id));
@@ -287,8 +315,8 @@ impl<'a> Catalog<'a> {
             self.client.set_remote_name(name).await.or_else(ended)?;
         }
         if changed {
-            let used = self.remote.used.clone();
-            let sent = self.client.set_subscribed_entities(used.into()).await;
+            let used = self.remote.followed();
+            let sent = self.client.set_subscribed_entities(used).await;
             sent.map(drop).or_else(ended)?;
         }
         if self.component && renamed {
@@ -643,6 +671,17 @@ mod tests {
         }
     }
 
+    fn ids(ids: &[&str]) -> Arc<BTreeSet<String>> {
+        Arc::new(ids.iter().map(|id| (*id).to_owned()).collect())
+    }
+
+    /// What is known of Remotes that are subscribed to these.
+    fn subscribed(remotes: &[Subscribed]) -> RemoteView {
+        let mut view = RemoteView::default();
+        view.set_used(remotes);
+        view
+    }
+
     #[test]
     fn a_request_names_the_used_entities_unless_a_remote_uses_none() {
         assert_eq!(view("a", &["switch.a"], false).asked(), ["switch.a"]);
@@ -654,5 +693,55 @@ mod tests {
         let mut known = view("a", &["switch.a"], false);
         known.update(&[]);
         assert_eq!(known, view("a", &["switch.a"], false));
+    }
+
+    #[test]
+    fn the_entities_of_all_remotes_are_followed_each_once() {
+        let remotes = [
+            Subscribed::Only(ids(&["switch.b", "light.a"])),
+            Subscribed::Only(ids(&["light.a", "assist"])),
+        ];
+        let view = subscribed(&remotes);
+        let expected = ["assist", "light.a", "switch.b"].map(str::to_owned);
+        assert_eq!(view.followed(), UsedEntities::from(expected.to_vec()));
+        assert_eq!(view.asked(), expected);
+    }
+
+    #[test]
+    fn a_remote_that_uses_nothing_adds_nothing_to_what_is_followed() {
+        let nothing = subscribed(&[Subscribed::Only(ids(&[]))]);
+        assert_eq!(nothing.followed(), UsedEntities::default());
+
+        let remotes = [
+            Subscribed::Only(ids(&["light.a"])),
+            Subscribed::Only(ids(&[])),
+        ];
+        let view = subscribed(&remotes);
+        assert_eq!(view.followed(), vec!["light.a".to_owned()].into());
+        // The component gives every entity to choose from, for a request that names none.
+        assert_eq!(view.asked(), [""; 0]);
+    }
+
+    #[test]
+    fn a_remote_that_subscribed_to_all_makes_all_followed() {
+        let remotes = [
+            Subscribed::Only(ids(&["light.a"])),
+            Subscribed::AllBut(ids(&["switch.b"])),
+        ];
+        let view = subscribed(&remotes);
+        let followed = view.followed();
+        assert!(followed.all);
+        assert_eq!(followed.entities, ["light.a"]);
+        // For the component it is as a Remote that uses nothing.
+        assert_eq!(view.asked(), [""; 0]);
+    }
+
+    #[test]
+    fn a_remote_that_leaves_takes_its_subscription_to_all_with_it() {
+        let mut view = subscribed(&[Subscribed::AllBut(ids(&[]))]);
+        assert!(view.followed().all);
+        view.set_used(&[Subscribed::Only(ids(&["light.a"]))]);
+        assert_eq!(view.followed(), vec!["light.a".to_owned()].into());
+        assert_eq!(view.asked(), ["light.a"]);
     }
 }

@@ -475,7 +475,7 @@ fn config(
             heartbeat.ping_frames,
         ),
         remote_name: remote.name.clone(),
-        subscribed_entities: remote.used.clone().into(),
+        subscribed_entities: remote.followed(),
         driver_version: APP_VERSION.to_owned(),
         login_only: false,
         trace_incoming: options.trace_incoming,
