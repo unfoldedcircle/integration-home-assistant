@@ -6,6 +6,7 @@
 | **Supersedes** | — (none)                                                                     |
 | **Date**       | 2026-12-23                                                                   |
 | **Deciders**   | integration-home-assistant maintainers                                       |
+| **Amended**    | 2026-12-27, with the change `follow-used-entities`: items 1 and 4. After a connect the driver reads the entities the Remotes use, and the whole list when a Remote asks for the available entities |
 | **Related**    | [ADR 0002](0002-move-the-driver-to-the-rust-integration-sdk.md), [migration plan](../sdk-migration/PLAN.md) (spike S1, prerequisites P1 to P5, P11 and P14, section 5.1), dispositions D-EC-5, D-EC-16, D-CL-4, D-CL-5, D-HA-4 |
 
 ## Context
@@ -50,10 +51,14 @@ does not work around it.
 
 1. **The driver mirrors every Home Assistant entity it offers into the registry of the SDK**,
    with its attributes. The SDK answers the available entities and the entity states and
-   delivers the changes. The driver keeps the mirror current: the whole list after each connect
-   to Home Assistant, and between connects from the state changes it receives, which also show
-   an entity that is new, removed or renamed. With the Home Assistant component the list is the
-   one the component gives for the Remote.
+   delivers the changes. The driver keeps the mirror current for the entities the Remotes use:
+   their states after each connect to Home Assistant, and between connects from the state
+   changes it receives, which also show a used entity that is removed or renamed. The whole
+   list, with every entity that is new or gone, is read when a Remote asks for the available
+   entities; until then an entity no Remote uses stays as it was read last. Reading the whole
+   list after each connect was decided first; but it made every wake-up of a Remote depend on
+   the size of the installation, for entities nobody looks at. With the Home Assistant
+   component the list is the one the component gives for the Remote.
 2. **The registry is the only list of entities.** The driver keeps no second one, and no hashes
    of definitions. It gives the SDK the whole list in one step, and the SDK works out what is
    new, changed and gone, and sends nothing for the rest.
@@ -64,8 +69,8 @@ does not work around it.
    entity: a hub is `wanted` for that time. When no Remote is awake it disconnects, always: the
    setting `disconnect_in_standby` goes, and a stored value is read and ignored. On a Remote the
    driver is suspended in standby, and Home Assistant closes a connection that does not answer
-   its heartbeat, so an open connection does not survive a longer standby there. The states are
-   read again after each connect.
+   its heartbeat, so an open connection does not survive a longer standby there. The states of
+   the used entities are read again after each connect.
 5. **A command handler sends the service call and returns**; it does not wait for the result of
    Home Assistant, as today. The result can take seconds, depending on the integration and the
    entity, and the Remote would give up on the command.
