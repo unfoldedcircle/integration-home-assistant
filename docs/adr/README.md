@@ -37,3 +37,4 @@ what is currently in force. See [docs/workflow.md](../workflow.md) and
 | [0004](0004-the-release-is-a-glibc-executable-built-on-debian-12.md) | The release is a glibc executable built on Debian 12, and the container image has no shell | Accepted |
 | [0005](0005-the-home-assistant-client-is-a-crate-with-a-core-without-io.md) | The Home Assistant client is a crate with a protocol core without I/O | Accepted |
 | [0006](0006-the-supervisor-of-the-sdk-runs-the-home-assistant-connection.md) | The supervisor of the SDK runs the Home Assistant connection | Accepted |
+| [0007](0007-the-client-does-not-ask-for-coalesced-messages.md) | The client does not ask Home Assistant for coalesced messages | Accepted |
