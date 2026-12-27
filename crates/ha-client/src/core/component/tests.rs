@@ -35,8 +35,8 @@ fn get_states(run: &mut Run, key: Key, entity_ids: &[&str]) {
 }
 
 fn set_entities(run: &mut Run, entities: &[&str]) {
-    let entities = entities.iter().map(|&id| id.to_owned()).collect();
-    run.command(Command::SetSubscribedEntities(entities));
+    let entities: Vec<String> = entities.iter().map(|&id| id.to_owned()).collect();
+    run.command(Command::SetSubscribedEntities(entities.into()));
 }
 
 fn configure(id: u32, client_id: &str) -> Value {
@@ -80,9 +80,15 @@ fn sent_state(entity_id: &str, state: &str) -> Value {
     json!({"entity_id": entity_id, "state": state, "attributes": {}, "context": {"id": "1"}})
 }
 
+/// A change of a state as the component sends it.
 fn change(entity_id: &str, state: &str) -> Value {
     let new_state = sent_state(entity_id, state);
-    json!({"event_type": "state_changed", "data": {"entity_id": entity_id, "new_state": new_state}})
+    json!({"data": {"entity_id": entity_id, "new_state": new_state}})
+}
+
+/// A change of a state in the short form of the own subscription.
+fn short_change(entity_id: &str, state: &str) -> Value {
+    json!({"c": {entity_id: {"+": {"s": state}}}})
 }
 
 fn changed(entity_id: &str, new: &str) -> Event {
@@ -125,7 +131,7 @@ fn a_component_found_later_replaces_the_own_subscriptions() {
     assert_eq!(did[1..], sent.map(Did::Send));
 
     // An event of the own subscription that was still on its way.
-    run.event(2, change("light.kitchen", "off"));
+    run.event(2, short_change("light.kitchen", "off"));
     run.event(8, change("light.kitchen", "on"));
     assert_eq!(run.events(), [changed("light.kitchen", "on")]);
 }
@@ -213,14 +219,14 @@ fn what_is_set_without_the_component_is_used_when_it_is_found() {
     run.accept(2);
     run.did();
     set_entities(&mut run, &["light.den"]);
-    assert_eq!(run.did(), [Did::Resolve(2, Ok(Value::Null))]);
+    run.did();
 
     run.wait(secs(5));
-    run.accept(4);
+    run.accept(6);
     let sent = run.sent();
     let expected = [
-        configure(7, "remote-den"),
-        entities(8, "remote-den", &["light.den"]),
+        configure(9, "remote-den"),
+        entities(10, "remote-den", &["light.den"]),
     ];
     assert_eq!(sent[sent.len() - 2..], expected);
 }
@@ -252,10 +258,10 @@ fn states_and_changes_are_reported_in_the_order_of_home_assistant() {
     let mut run = Run::ready(&quiet());
     get_states(&mut run, KEY, &[]);
     run.did();
-    run.event(2, change("light.kitchen", "off"));
+    run.event(2, short_change("light.kitchen", "off"));
     let states = json!([sent_state("light.kitchen", "off")]);
     run.text(json!({"id": 5, "type": "result", "success": true, "result": states}));
-    run.event(2, change("light.kitchen", "on"));
+    run.event(2, short_change("light.kitchen", "on"));
     let expected = [
         changed("light.kitchen", "off"),
         Event::States {
@@ -325,11 +331,11 @@ fn an_answer_without_a_list_is_no_event() {
 
 #[test]
 fn a_change_has_the_state_the_attributes_and_the_time() {
-    let mut run = Run::ready(&quiet());
+    let mut run = with_component();
     let mut event = change("light.kitchen", "on");
     event["data"]["new_state"]["attributes"] = json!({"brightness": 120});
     event["time_fired"] = json!("2026-12-23T10:00:00.5+00:00");
-    run.event(2, event);
+    run.event(3, event);
     let events = run.events();
     let [Event::StateChanged { entity, time_fired }] = &events[..] else {
         panic!("{events:?}");
@@ -341,8 +347,8 @@ fn a_change_has_the_state_the_attributes_and_the_time() {
 
 #[test]
 fn a_state_can_become_empty() {
-    let mut run = Run::ready(&quiet());
-    run.event(2, change("sensor.message", ""));
+    let mut run = with_component();
+    run.event(3, change("sensor.message", ""));
     let events = run.events();
     let [Event::StateChanged { entity, .. }] = &events[..] else {
         panic!("{events:?}");
@@ -352,17 +358,17 @@ fn a_state_can_become_empty() {
 
 #[test]
 fn a_removed_entity_has_no_new_state() {
-    let mut run = Run::ready(&quiet());
+    let mut run = with_component();
     let mut removed = change("switch.desk_lamp", "on");
     removed["data"]["new_state"] = Value::Null;
-    run.event(2, removed);
+    run.event(3, removed);
     let entity_id = "switch.desk_lamp".to_owned();
     assert_eq!(run.events(), [Event::Removed { entity_id }]);
 }
 
 #[test]
 fn an_event_that_is_no_change_of_a_state_is_ignored() {
-    let mut run = Run::ready(&quiet());
+    let mut run = with_component();
     let mut without = change("switch.desk_lamp", "on");
     without["data"]
         .as_object_mut()
@@ -382,7 +388,7 @@ fn an_event_that_is_no_change_of_a_state_is_ignored() {
         json!("text"),
     ];
     for event in ignored {
-        run.event(2, event);
+        run.event(3, event);
         assert_eq!(run.did(), []);
     }
 }

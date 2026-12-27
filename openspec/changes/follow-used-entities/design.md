@@ -84,7 +84,8 @@ changes: `unsubscribe_events` first, then the new one, as with the component. Th
 ### D2. The core adds a change to the last state
 
 The client core keeps the last state of each followed entity and reports whole states, as today: `StateChanged` with the time from `lu` or `lc`, and `Removed`. The first event of a subscription is
-reported as one event with all its states, and with the named entities that are missing. The driver above does not know the short form. The reader of the short form moves from the catalog into the client,
+reported as one event with all its states, and with the named entities that are missing. With no used entity the event comes too, empty, so that the driver above always waits for the same thing. It has a number that
+rises with each other set and each request to send the subscription again: by it the driver knows an event that was on its way before. The driver above does not know the short form. The reader of the short form moves from the catalog into the client,
 and the followed players use the same one.
 
 *Alternative:* merge in the catalog. Rejected: the core already owns what a state subscription means (ADR 0005 item 2), and it is tested there without I/O.

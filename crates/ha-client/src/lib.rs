@@ -48,6 +48,7 @@
 //! | The wait for a result | The limit the caller names | [`RequestError::Timeout`], the connection stays |
 //! | Subscriptions | 16 | [`RequestError::Busy`] |
 //! | Repeats of the request for the component | 7, in 11 minutes | It is asked for with a states request, and when Home Assistant has loaded it |
+//! | The wait for the first states of the used entities | 60 seconds | The subscription is ended and sent again |
 //! | The close handshake | 5 seconds | The transport drops the connection |
 
 mod client;
@@ -58,6 +59,7 @@ mod error;
 pub use crate::client::{Events, HaClient, connect};
 pub use crate::config::{AccessToken, Config};
 pub use crate::core::{
-    EntityState, Event, Fields, Heartbeat, Key, ShortChange, ShortEvent, ShortStates, Update,
+    EntityState, Event, Fields, Heartbeat, Key, Revision, ShortChange, ShortEvent, ShortStates,
+    Update, UsedEntities,
 };
 pub use crate::error::{ConfigError, ConnectError, EndReason, Loss, ProtocolError, RequestError};

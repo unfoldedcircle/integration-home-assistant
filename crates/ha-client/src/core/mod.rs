@@ -5,13 +5,14 @@
 //! what to do. No socket, task, timer, clock or random number is used here.
 //!
 //! [`Machine`] joins the parts: [`link`] knows the life of a connection, [`protocol`] the messages
-//! and what waits for an answer or to be sent, [`component`] the source of the state changes.
-//! [`short`] reads the states of `subscribe_entities`.
+//! and what waits for an answer or to be sent, [`component`] the source of the state changes, which
+//! is [`used`] without the component. [`short`] reads the states of `subscribe_entities`.
 
 mod component;
 mod link;
 mod protocol;
 mod short;
+mod used;
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -21,7 +22,7 @@ use time::OffsetDateTime;
 use tracing::{error, info};
 
 use crate::{AccessToken, Config, ConnectError, EndReason, ProtocolError, RequestError};
-use component::{Component, Meaning};
+use component::{Component, Done, Meaning};
 use link::{Link, Phase};
 use protocol::{Outbox, Received, SendError, Session, Unanswered};
 
@@ -29,6 +30,7 @@ pub use component::EntityState;
 pub use link::{Gone, Heartbeat};
 pub use protocol::{Fields, Frame, Key, MAX_SUBSCRIPTIONS, Message, Update};
 pub use short::{ShortChange, ShortEvent, ShortStates};
+pub use used::{Revision, UsedEntities};
 
 /// What happened on a connection, in the order it happened.
 ///
@@ -40,14 +42,36 @@ pub enum Event {
         /// The version of Home Assistant. Empty if it sent none.
         ha_version: String,
     },
-    /// The connection is usable: state changes are reported from now on. Sent once.
+    /// The connection is usable: the states of the used entities are reported from now on. Sent
+    /// once.
     Ready {
-        /// Whether they come from the Unfolded Circle component of Home Assistant.
+        /// Whether they come from the Unfolded Circle component of Home Assistant. If not,
+        /// [`Event::FirstStates`] follows.
         component: bool,
     },
     /// The component was found on a connection that was usable without it. State changes come from
-    /// the component from now on. Changes in between can be missed: read the states again.
+    /// the component from now on, and no [`Event::FirstStates`] follows any more. Changes in between
+    /// can be missed: read the states again.
     ComponentFound,
+    /// Without the component: the current states of the entities the Remotes use. A change after it
+    /// is newer.
+    ///
+    /// It follows [`Event::Ready`], and comes again with all states after each other set of
+    /// [`set_subscribed_entities`](crate::HaClient::set_subscribed_entities) and each
+    /// [`resubscribe`](crate::HaClient::resubscribe), for the last one of them. If no entity is
+    /// used, nothing is asked of Home Assistant, and it is empty.
+    FirstStates {
+        /// Which set of used entities it is for: it answers what has this revision or a lower one.
+        revision: Revision,
+        /// The states, sorted by the identifiers.
+        states: Vec<EntityState>,
+        /// The used entities Home Assistant does not have. An identifier that is not in the form of
+        /// Home Assistant is not one of them.
+        missing: Vec<String>,
+        /// Whether these are the states of all entities of Home Assistant, because a Remote is
+        /// subscribed to all.
+        whole: bool,
+    },
     /// The answer to [`get_states`](crate::HaClient::get_states).
     ///
     /// Its place among the changes is the one Home Assistant gave it: a change before it is
@@ -127,7 +151,9 @@ pub enum Command {
     /// The message is [`Message::audio`].
     Audio(Message),
     SetRemoteName(String),
-    SetSubscribedEntities(Vec<String>),
+    /// This one and the next one are resolved with their [`Revision`].
+    SetSubscribedEntities(UsedEntities),
+    Resubscribe,
 }
 
 /// What happened.
@@ -263,8 +289,8 @@ impl Machine {
     fn tick(&mut self, now: Instant, out: &mut Vec<Output>) {
         self.link(link::Input::Tick, now, out);
         if !self.has_ended() {
-            let messages = self.component.repeat(&mut self.session, now);
-            self.send_own(messages, now, out);
+            let done = self.component.repeat(&mut self.session, now);
+            self.settle(done, now, out);
         }
     }
 
@@ -299,7 +325,7 @@ impl Machine {
                     info!("Authenticated with Home Assistant {ha_version}");
                     // Before the owner hears of it and sends its own requests.
                     if !self.login_only {
-                        let messages = self.component.start(&mut self.session, now);
+                        let messages = self.component.start(&ha_version, &mut self.session, now);
                         self.send_own(messages, now, out);
                     }
                     out.push(Output::Emit(Event::Authenticated { ha_version }));
@@ -316,16 +342,13 @@ impl Machine {
                 if self.tickets.contains_key(&id) {
                     return self.resolve(id, outcome, out);
                 }
-                let mut messages = Vec::new();
                 let component = &mut self.component;
-                let meaning = component.on_result(id, outcome, &mut self.session, &mut messages);
-                self.on_meaning(meaning, messages, now, out);
+                let done = component.on_result(id, outcome, &mut self.session, now);
+                self.settle(done, now, out);
             }
             Received::Event { id, event } => {
-                let mut messages = Vec::new();
-                let component = &mut self.component;
-                let meaning = component.on_event(id, event, &mut self.session, &mut messages);
-                self.on_meaning(meaning, messages, now, out);
+                let done = self.component.on_event(id, event, &mut self.session);
+                self.settle(done, now, out);
             }
             Received::Subscription { key, what } => {
                 out.push(Output::Emit(Event::Subscription { key, what }));
@@ -335,17 +358,19 @@ impl Machine {
         }
     }
 
-    fn on_meaning(
-        &mut self,
-        meaning: Result<Option<Meaning>, SendError>,
-        messages: Vec<Message>,
-        now: Instant,
-        out: &mut Vec<Output>,
-    ) {
-        self.send_own(meaning.as_ref().map(|_| messages).map_err(|e| *e), now, out);
-        let Ok(Some(meaning)) = meaning else {
-            return;
+    /// Sends what the component wants to send, and reports what it has understood.
+    fn settle(&mut self, done: Result<Done, SendError>, now: Instant, out: &mut Vec<Output>) {
+        let (messages, meanings) = match done {
+            Ok(Done { messages, meanings }) => (Ok(messages), meanings),
+            Err(error) => (Err(error), Vec::new()),
         };
+        self.send_own(messages, now, out);
+        for meaning in meanings {
+            self.on_meaning(meaning, now, out);
+        }
+    }
+
+    fn on_meaning(&mut self, meaning: Meaning, now: Instant, out: &mut Vec<Output>) {
         let event = match meaning {
             Meaning::Source { component } => {
                 let reached = self.link(link::Input::Usable, now, out);
@@ -355,6 +380,17 @@ impl Machine {
                     (None, false) => return,
                 }
             }
+            Meaning::First {
+                revision,
+                states,
+                missing,
+                whole,
+            } => Event::FirstStates {
+                revision,
+                states,
+                missing,
+                whole,
+            },
             Meaning::States { key, states } => Event::States { key, states },
             Meaning::Changed { entity, time_fired } => Event::StateChanged { entity, time_fired },
             Meaning::Removed(entity_id) => Event::Removed { entity_id },
@@ -372,11 +408,11 @@ impl Machine {
         out: &mut Vec<Output>,
     ) {
         let refused = match self.execute(command, now, out) {
-            Ok(None) => {
-                let result = Ok(Value::Null);
+            Ok(Reply::Now(content)) => {
+                let result = Ok(content);
                 return out.push(Output::Resolve { ticket, result });
             }
-            Ok(Some(id)) => {
+            Ok(Reply::ResultOf(id)) => {
                 self.tickets.insert(id, ticket);
                 return;
             }
@@ -397,19 +433,19 @@ impl Machine {
         }
     }
 
-    /// Executes a command. Returns the identifier of the message whose result it waits for.
+    /// Executes a command. Returns what it is resolved with.
     fn execute(
         &mut self,
         command: Command,
         now: Instant,
         out: &mut Vec<Output>,
-    ) -> Result<Option<u32>, Refused> {
+    ) -> Result<Reply, Refused> {
         let sends = match command {
             // What they change is used by a later message as well.
             Command::SetRemoteName(_) | Command::SetSubscribedEntities(_) => {
                 self.component.is_found()
             }
-            Command::Forget(_) => false,
+            Command::Forget(_) | Command::Resubscribe => false,
             _ => true,
         };
         if sends {
@@ -431,14 +467,14 @@ impl Machine {
             } => {
                 let request = session.request(&kind, fields, now, limit)?;
                 self.outbox.push(request.message, now)?;
-                return Ok(Some(request.id));
+                return Ok(Reply::ResultOf(request.id));
             }
             Command::Unsubscribe { key, limit } => {
                 let Some(request) = session.unsubscribe(key, now, limit)? else {
-                    return Ok(None);
+                    return Ok(Reply::Now(Value::Null));
                 };
                 self.outbox.push(request.message, now)?;
-                return Ok(Some(request.id));
+                return Ok(Reply::ResultOf(request.id));
             }
             Command::Subscribe {
                 key,
@@ -479,14 +515,21 @@ impl Machine {
             }
             Command::SetRemoteName(name) => component.set_remote_name(name, session)?,
             Command::SetSubscribedEntities(entities) => {
-                component.set_entities(entities, session)?
+                let done = component.set_entities(entities, session, now)?;
+                self.settle(Ok(done), now, out);
+                return Ok(Reply::Now(self.component.revision().into_value()));
+            }
+            Command::Resubscribe => {
+                let done = component.resubscribe(session, now)?;
+                self.settle(Ok(done), now, out);
+                return Ok(Reply::Now(self.component.revision().into_value()));
             }
         };
         for message in messages {
             // One command can need more than the one place that was free.
             self.outbox.push_own(message, now);
         }
-        Ok(None)
+        Ok(Reply::Now(Value::Null))
     }
 
     /// Queues messages of the client itself.
@@ -552,6 +595,14 @@ impl Machine {
             self.send_own(ping, now, out);
         }
     }
+}
+
+/// What a command is resolved with.
+enum Reply {
+    /// This, at once.
+    Now(Value),
+    /// The result of the message with this identifier.
+    ResultOf(u32),
 }
 
 /// Why a command was not executed.

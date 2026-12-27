@@ -403,8 +403,13 @@ impl Connector {
                 }
                 Some(Event::Removed { entity_id }) => catalog.removed(&entity_id).await?,
                 Some(Event::ComponentEntities(states)) => catalog.chosen(&states).await?,
-                // A replaced request for states is one the catalog has replaced itself.
-                Some(Event::Authenticated { .. } | Event::StatesReplaced { .. }) => {}
+                // A replaced request for states is one the catalog has replaced itself. It reads the
+                // states with a request of its own so far, and not from the subscription.
+                Some(
+                    Event::Authenticated { .. }
+                    | Event::StatesReplaced { .. }
+                    | Event::FirstStates { .. },
+                ) => {}
                 Some(Event::Subscription { key, what }) => {
                     if !catalog.followed(key, &what).await? {
                         self.voice.update(key, what);
@@ -470,7 +475,7 @@ fn config(
             heartbeat.ping_frames,
         ),
         remote_name: remote.name.clone(),
-        subscribed_entities: remote.used.clone(),
+        subscribed_entities: remote.used.clone().into(),
         driver_version: APP_VERSION.to_owned(),
         login_only: false,
         trace_incoming: options.trace_incoming,

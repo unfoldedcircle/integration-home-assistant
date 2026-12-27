@@ -60,7 +60,8 @@ async fn component_messages_are_not_sent_without_the_component() {
     let ha = FakeHa::start().await;
     let (client, _events) = ready(config(&ha)).await;
     let entities = vec!["light.kitchen".to_owned(), "light.den".to_owned()];
-    client.set_subscribed_entities(entities).await.expect("set");
+    let set = client.set_subscribed_entities(entities.into()).await;
+    set.expect("set");
     client.set_remote_name("remote-den").await.expect("set");
     client
         .call_service("light", "turn_on", "light.kitchen", None)
@@ -70,7 +71,7 @@ async fn component_messages_are_not_sent_without_the_component() {
 
     assert_eq!(ha.messages(SUBSCRIBE), Vec::<Value>::new());
     assert_eq!(ha.messages(CONFIGURE), Vec::<Value>::new());
-    assert_eq!(ha.messages("subscribe_events").len(), 2);
+    assert_eq!(ha.messages("subscribe_events").len(), 1);
 }
 
 #[tokio::test]
@@ -100,7 +101,8 @@ async fn subscribed_entities_are_sent_to_the_component() {
     assert_eq!(first["data"]["entities"], json!(["light.kitchen"]));
 
     let entities = vec!["light.kitchen".to_owned(), "light.den".to_owned()];
-    client.set_subscribed_entities(entities).await.expect("set");
+    let set = client.set_subscribed_entities(entities.into()).await;
+    set.expect("set");
     let second = ha.expect_message(SUBSCRIBE).await;
     let expected = json!({
         "entities": ["light.kitchen", "light.den"],
@@ -118,7 +120,6 @@ async fn subscribed_entities_are_sent_to_the_component() {
 async fn a_loaded_component_is_found_and_sends_the_changes() {
     let ha = FakeHa::start().await;
     let (_client, mut events) = ready(config(&ha)).await;
-    ha.expect_message("subscribe_events").await;
     ha.expect_message("subscribe_events").await;
     ha.set_component(true);
     ha.load_component("unfoldedcircle");

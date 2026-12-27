@@ -288,8 +288,8 @@ impl<'a> Catalog<'a> {
         }
         if changed {
             let used = self.remote.used.clone();
-            let sent = self.client.set_subscribed_entities(used).await;
-            sent.or_else(ended)?;
+            let sent = self.client.set_subscribed_entities(used.into()).await;
+            sent.map(drop).or_else(ended)?;
         }
         if self.component && renamed {
             self.read(Then::Whole);
