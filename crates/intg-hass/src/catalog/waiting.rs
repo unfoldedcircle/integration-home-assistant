@@ -5,18 +5,19 @@
 //!
 //! Without the component, the states of the used entities come with the subscription of the client:
 //! its first states. A set of used entities that changes, and a subscription that is sent again, get
-//! a revision from the client, and first states with that revision or a later one answer them. So
-//! first states are on their way while the last ones that came are older than the last revision.
+//! a revision from the client, and the first states with that revision answer them: older ones are
+//! not given. So first states are on their way while the last ones that came are older than the last
+//! revision.
 
 use ha_client::Revision;
 use tokio::sync::oneshot;
 
 /// A request of a Remote, and what it waits for.
 #[derive(Debug)]
-struct Request<R> {
+struct Request {
     done: oneshot::Sender<()>,
-    /// The first states it waits for: those of this revision, or of a later one.
-    first: Option<R>,
+    /// It waits for the first states that are on their way.
+    first: bool,
     /// It waits for the list of entities that is asked for.
     list: bool,
 }
@@ -31,7 +32,7 @@ pub(super) struct Waiting<R = Revision> {
     asked: R,
     /// The revision of the last first states that were given. `None` before those of a connection.
     seen: Option<R>,
-    requests: Vec<Request<R>>,
+    requests: Vec<Request>,
 }
 
 impl<R: Copy + Ord> Waiting<R> {
@@ -57,16 +58,16 @@ impl<R: Copy + Ord> Waiting<R> {
     pub(super) fn add(&mut self, done: oneshot::Sender<()>, first: bool, list: bool) {
         // Nobody waits any more for an answer that has not come in time.
         self.requests.retain(|request| !request.done.is_closed());
-        let first = (first && self.is_pending()).then_some(self.asked);
+        let first = first && self.is_pending();
         self.requests.push(Request { done, first, list });
         self.tell();
     }
 
-    /// The first states of this revision are given.
+    /// The first states of this revision are given, which are not [older](Self::is_older).
     pub(super) fn came(&mut self, revision: R) {
-        self.seen = self.seen.max(Some(revision));
+        self.seen = Some(revision);
         for request in &mut self.requests {
-            request.first.take_if(|first| *first <= revision);
+            request.first = false;
         }
         self.tell();
     }
@@ -83,7 +84,7 @@ impl<R: Copy + Ord> Waiting<R> {
     /// of the component.
     pub(super) fn component_found(&mut self) {
         for request in &mut self.requests {
-            request.first = None;
+            request.first = false;
             request.list = true;
         }
     }
@@ -92,7 +93,7 @@ impl<R: Copy + Ord> Waiting<R> {
     fn tell(&mut self) {
         let (told, waiting) = std::mem::take(&mut self.requests)
             .into_iter()
-            .partition(|request| request.first.is_none() && !request.list);
+            .partition(|request| !request.first && !request.list);
         self.requests = waiting;
         for request in told {
             // An error means that nobody waits any more.
@@ -152,9 +153,8 @@ mod tests {
         waiting.asked(1);
         assert!(waiting.is_pending());
         let mut states = add(&mut waiting, true, false);
-        // First states that were on their way before the set changed.
+        // First states that were on their way before the set changed are not given.
         assert!(waiting.is_older(0));
-        waiting.came(0);
         assert!(!is_told(&mut states));
         assert!(!waiting.is_older(1));
         waiting.came(1);
@@ -177,21 +177,15 @@ mod tests {
     }
 
     #[test]
-    fn older_first_states_answer_only_what_was_asked_before_them() {
+    fn a_revision_that_is_returned_late_does_not_take_back_what_was_asked() {
         let mut waiting = Waiting::<u32>::default();
         waiting.came(0);
-        waiting.asked(1);
-        let mut older = add(&mut waiting, true, false);
         waiting.asked(2);
-        let mut newer = add(&mut waiting, true, false);
-        waiting.came(1);
-        assert!(is_told(&mut older));
-        assert!(!is_told(&mut newer));
-        assert!(waiting.is_pending());
-        // A revision that is returned late does not take back what has come.
         waiting.asked(1);
+        assert!(waiting.is_older(1));
+        let mut states = add(&mut waiting, true, false);
         waiting.came(2);
-        assert!(is_told(&mut newer));
+        assert!(is_told(&mut states));
         assert!(!waiting.is_pending());
     }
 
