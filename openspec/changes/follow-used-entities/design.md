@@ -95,7 +95,9 @@ and the followed players use the same one.
 When the first event has come, the catalog converts its states and gives them with the new list of the SDK (gate) for the used identifiers: the hub is loaded, a used entity that is missing is removed, and
 the other entities stay as they were. With no used entity the list is empty and given at once. With a Remote that subscribed to all, the list is the whole one, and `replace_all` as today.
 
-When the used set grows, the first event of the new subscription has the state of the new entity, and the catalog gives it the same way. An entity the registry does not have yet is added by it.
+When the used set grows, the first event of the new subscription has the state of the new entity, and the catalog gives it the same way. An entity the registry does not have yet is added by it. First
+states of a set that was replaced before they were given, such as those that wait for the display information, are dropped: the SDK answers a request for the entity states that waits for the load as soon as
+the hub is loaded, and it would be answered without the entities of the new set, whose first states follow.
 
 The call is `EntityList::replace` with the used identifiers. An entity of the list that is not among them is taken with a warning, so the identifier of the voice assistant is named as well when it is in the
 list.

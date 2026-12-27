@@ -580,7 +580,7 @@ impl<'a> Catalog<'a> {
     }
 
     /// The first states of the client's subscription: those of the entities the Remotes use, or of
-    /// all. They are for the identifiers they name, which can be those of an older set.
+    /// all. They are for the identifiers they name.
     pub(crate) async fn first_states(
         &mut self,
         revision: Revision,
@@ -601,6 +601,11 @@ impl<'a> Catalog<'a> {
     /// Gives first states to the SDK: the hub is loaded with them. A named entity that is not among
     /// them is gone, and the other entities stay as they are.
     async fn give(&mut self, revision: Revision, first: First) -> Result<(), ConnectError> {
+        // The Remotes use other entities by now, whose first states follow. The SDK answers a
+        // request that waits for the hub as soon as it is loaded: without the new ones.
+        if self.waiting.is_older(revision) {
+            return Ok(());
+        }
         if first.whole {
             self.offered.clear();
         } else {

@@ -161,6 +161,31 @@ async fn used_entities_that_home_assistant_gets_while_it_starts_come_back_one_by
     assert_eq!(ha.messages("get_states").len(), 1);
 }
 
+/// The driver has just started, and the Remote subscribes while the first connection is made.
+#[tokio::test]
+async fn a_request_that_waits_while_the_driver_connects_has_the_entities_subscribed_meanwhile() {
+    let ha = home_assistant(&[SWITCH]).await;
+    // The first states, of no entity so far, wait for the display list.
+    ha.hold(LIST);
+    ha.hold("subscribe_entities");
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    ha.expect_message(LIST).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    let request = remote.send_request("get_entity_states", None).await;
+    let request = request.expect("sent");
+    handled(&mut remote).await;
+    ha.expect_message("subscribe_entities").await;
+    ha.release(LIST);
+    ha.expect_message("frontend/get_translations").await;
+    tokio::time::sleep(QUIET).await;
+    ha.release("subscribe_entities");
+    let answer = remote.expect_response(request).await.expect("an answer");
+    let states = answer["msg_data"].as_array().expect("a list");
+    assert_eq!(states.len(), 1, "{answer}");
+    assert_eq!(states[0]["entity_id"], SWITCH);
+}
+
 // The available entities
 
 #[tokio::test]

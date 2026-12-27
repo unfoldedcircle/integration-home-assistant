@@ -46,6 +46,12 @@ impl<R: Copy + Ord> Waiting<R> {
         self.seen < Some(self.asked)
     }
 
+    /// Whether these first states are of a set that was replaced since: those of a later revision
+    /// follow.
+    pub(super) fn is_older(&self, revision: R) -> bool {
+        revision < self.asked
+    }
+
     /// A request waits: for the first states that are on their way if `first`, and for the list that
     /// is asked for if `list`. It is told at once if there is nothing to wait for.
     pub(super) fn add(&mut self, done: oneshot::Sender<()>, first: bool, list: bool) {
@@ -147,8 +153,10 @@ mod tests {
         assert!(waiting.is_pending());
         let mut states = add(&mut waiting, true, false);
         // First states that were on their way before the set changed.
+        assert!(waiting.is_older(0));
         waiting.came(0);
         assert!(!is_told(&mut states));
+        assert!(!waiting.is_older(1));
         waiting.came(1);
         assert!(is_told(&mut states));
         assert!(!waiting.is_pending());
