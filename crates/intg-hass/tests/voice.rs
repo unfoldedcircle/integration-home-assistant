@@ -5,9 +5,10 @@
 
 mod common;
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{Driver, QUIET, SWITCH, available, available_ids, event, states};
+use common::{Driver, QUIET, SWITCH, available, available_ids, event, heard, states, subscribe};
 use fake_ha::{Activity, Answer, FakeHa, Pipeline, Run, Stage, VoiceScript};
 use serde_json::{Value, json};
 use ucr_integration_testing::TestRemote;
@@ -155,6 +156,78 @@ async fn the_component_does_not_decide_on_the_voice_assistant() {
     driver.usable().await;
     let ids = available_ids(&mut remote).await;
     assert!(ids.contains(&"assist".to_owned()), "{ids:?}");
+}
+
+/// Keeps the warnings that are logged on the thread of a test, where its driver runs.
+#[derive(Clone, Default)]
+struct Warnings(Arc<Mutex<Vec<String>>>);
+
+impl tracing::Subscriber for Warnings {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        *metadata.level() <= tracing::Level::WARN
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        let mut text = String::new();
+        let mut add = |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
+            text.push_str(&format!(" {field}={value:?}"));
+        };
+        event.record(&mut add);
+        self.0.lock().expect("the warnings").push(text);
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// It is no entity of Home Assistant, which would refuse a subscription that names it.
+#[tokio::test]
+async fn a_used_voice_assistant_is_not_named_to_home_assistant_and_stays_offered() {
+    let warnings = Warnings::default();
+    let _logged = tracing::subscriber::set_default(warnings.clone());
+    let ha = home().await;
+    let (_driver, mut remote) = ready(&ha).await;
+    subscribe(&mut remote, &["assist", SWITCH, "switch.gone"]).await;
+    let expected = [("assist", "ON"), (SWITCH, "OFF")];
+    let expected = expected.map(|(id, state)| (id.to_owned(), state.to_owned()));
+    assert_eq!(states(&mut remote).await, expected);
+    let followed = ha.expect_message("subscribe_entities").await;
+    assert_eq!(followed["entity_ids"], json!([SWITCH, "switch.gone"]));
+    // What it was told about the first list.
+    heard(&mut remote, QUIET).await;
+
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    event(&mut remote, "exit_standby").await;
+    assert_eq!(states(&mut remote).await, expected);
+    assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
+    listening(&mut remote, 8, json!({})).await;
+    // The SDK warns when a list for the used entities has one that is not named for it.
+    let mut warnings = warnings.0.lock().expect("the warnings").clone();
+    warnings.retain(|warning| warning.contains(r#""assist""#));
+    assert_eq!(warnings, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_voice_assistant_that_is_used_alone_stays_and_nothing_is_followed() {
+    let ha = home().await;
+    let (_driver, mut remote) = ready(&ha).await;
+    subscribe(&mut remote, &["assist"]).await;
+    let expected = [("assist".to_owned(), "ON".to_owned())];
+    assert_eq!(states(&mut remote).await, expected);
+    // What it was told about the first list.
+    heard(&mut remote, QUIET).await;
+
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    event(&mut remote, "exit_standby").await;
+    assert_eq!(states(&mut remote).await, expected);
+    assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
+    assert_eq!(ha.messages("subscribe_entities"), Vec::<Value>::new());
+    assert_eq!(available_ids(&mut remote).await, ["assist", SWITCH]);
 }
 
 // A session

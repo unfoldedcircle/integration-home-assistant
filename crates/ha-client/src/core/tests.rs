@@ -64,6 +64,7 @@ impl Run {
         run.refuse(1);
         run.accept(2);
         run.accept(3);
+        run.event(2, json!({"a": {"light.kitchen": {"s": "off", "a": {}}}}));
         run.did();
         run
     }
@@ -216,14 +217,9 @@ fn a_connection_without_the_component_becomes_ready() {
     assert_eq!(run.did(), expected);
 
     run.refuse(1);
-    let subscribe = |id: u32, event: &str| {
-        Did::Send(json!({"id": id, "type": "subscribe_events", "event_type": event}))
-    };
-    let expected = [
-        subscribe(2, "state_changed"),
-        subscribe(3, "component_loaded"),
-    ];
-    assert_eq!(run.did(), expected);
+    let used = json!({"id": 2, "type": "subscribe_entities", "entity_ids": ["light.kitchen"]});
+    let loaded = json!({"id": 3, "type": "subscribe_events", "event_type": "component_loaded"});
+    assert_eq!(run.did(), [Did::Send(used), Did::Send(loaded)]);
 
     run.accept(2);
     let ready = Event::Ready { component: false };
@@ -283,16 +279,6 @@ fn each_cause_ends_a_usable_connection_with_its_close_frame_and_reason() {
         run.input(Input::Tick);
         assert_eq!(run.did(), []);
     }
-}
-
-#[test]
-fn a_refused_state_subscription_ends_the_connection() {
-    let mut run = Run::authenticated(&config());
-    run.refuse(1);
-    run.did();
-    run.refuse(2);
-    let reason = EndReason::Protocol(ProtocolError::SubscriptionRefused);
-    assert_eq!(run.did(), [Did::Close(1007, ""), Did::End(reason)]);
 }
 
 #[test]
@@ -481,10 +467,25 @@ fn a_full_queue_refuses_the_owner_and_no_message_of_the_client() {
     let sent = run.sent();
     // The refused ones have used no identifier.
     let expected = [
-        json!({"id": 2, "type": "subscribe_events", "event_type": "state_changed"}),
+        json!({"id": 2, "type": "subscribe_entities", "entity_ids": ["light.kitchen"]}),
         json!({"id": 3, "type": "subscribe_events", "event_type": "component_loaded"}),
     ];
     assert_eq!(sent, expected);
+}
+
+#[test]
+fn a_changed_set_of_entities_is_taken_also_when_the_queue_is_full() {
+    let mut run = Run::ready(&config());
+    run.writes = false;
+    fill(&mut run);
+    run.did();
+    let used = vec!["light.den".to_owned()].into();
+    run.command(Command::SetSubscribedEntities(used));
+    let did = run.did();
+    assert!(matches!(did[..], [Did::Resolve(_, Ok(_))]), "{did:?}");
+    run.writes = true;
+    run.input(Input::Written);
+    assert_eq!(run.sent()[1]["entity_ids"], json!(["light.den"]));
 }
 
 #[test]

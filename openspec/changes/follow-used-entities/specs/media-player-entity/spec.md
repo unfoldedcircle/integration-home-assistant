@@ -1,5 +1,37 @@
 # media-player-entity Specification Delta
 
+## ADDED Requirements
+
+### Requirement: A player that Home Assistant no longer has is in no group
+
+After each connection to Home Assistant, once the driver has read the media players it follows, one that Home Assistant has no state of SHALL NOT be a member, a candidate or a transfer source of another
+player because of what the driver knew of it before. The same SHALL hold for a player that has left the entity registry, once the registry is read. Until then, the groups known last SHALL stay. An
+unavailable player is not gone: "The last group of an unavailable player stays" holds for it.
+
+#### Scenario: Player removed during the standby
+
+- **GIVEN** a Remote that uses only `media_player.living_room`, which leads a group with `media_player.kitchen`
+- **WHEN** the kitchen is removed from Home Assistant while the Remote is in standby, and the Remote wakes up
+- **THEN** the Remote gets `group_members` and `group_candidates` of the living room without the kitchen
+
+#### Scenario: Player deleted during the standby
+
+- **GIVEN** the same group
+- **WHEN** the kitchen is deleted in Home Assistant, with its entry in the entity registry, while the Remote is in standby, and the Remote wakes up
+- **THEN** the Remote gets `group_members` of the living room without the kitchen
+
+#### Scenario: Group that is still there after the standby
+
+- **GIVEN** the same group, and the Home Assistant component
+- **WHEN** the Remote wakes up and asks for the entity states before Home Assistant has sent the state of the kitchen
+- **THEN** the living room has the members it had before the standby
+
+#### Scenario: Leader that is unplugged during the standby
+
+- **GIVEN** a Remote that uses only `media_player.living_room`, in a group that only its leader `media_player.bedroom` reports
+- **WHEN** the bedroom is `unavailable` after the standby, without `group_members`
+- **THEN** the living room has the same members as before
+
 ## MODIFIED Requirements
 
 ### Requirement: The clock difference is learned from the events of Home Assistant

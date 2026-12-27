@@ -55,8 +55,9 @@ The following HA entities are supported in the Unfolded Circle Remote:
     15 significant digits.
   - Other sensor values are sent as text, even if the text looks like a number, e.g. a version `1.10`.
   - The display precision of the sensor in Home Assistant is used as `decimals` option (max 6). It is retrieved after
-    connecting and with the entity states. A changed precision is applied after the next entity reload of the Remote.
-    Requires Home Assistant 2023.3 or newer.
+    connecting and when the Remote reloads the available entities. A changed precision is applied with the next reload,
+    or after the next connection to Home Assistant, for example after a standby. It can then show a moment after the
+    states. Requires Home Assistant 2023.3 or newer.
   - Date, time and time span sensors are mapped to the same sensor entity device class. The value is sent as provided
     by Home Assistant and is formatted by the Remote.
     - `timestamp` and `uptime`: mapped to `timestamp`. Date and time in ISO 8601 format with UTC offset, e.g.
@@ -78,8 +79,8 @@ The following HA entities are supported in the Unfolded Circle Remote:
       english text if an integration is not translated to this language.
     - A value without a translation in Home Assistant is sent as is.
     - The language is retrieved from the Remote when it connects to the integration. After changing the language of
-      the Remote, the sensor values are translated to the new language with the next value update, after the Remote
-      has reconnected.
+      the Remote, the sensor values are translated to the new language after the Remote has reconnected: with the next
+      value update, or when the Remote next requests the entities or their states.
     - Requires Home Assistant 2023.3 or newer.
   - The value is `null` while the sensor is unavailable or unknown.
 - [Binary sensor](https://www.home-assistant.io/integrations/binary_sensor/): mapped to sensor
@@ -162,7 +163,11 @@ Home Assistant Assist voice commands are supported with Remote Two/3 firmware re
 ## Home Assistant requirements
 
 - A long-lived access token is required for the integration to connect to the Home Assistant server.
+- Without the Unfolded Circle component, Home Assistant 2022.4 or newer is required. Some functions require a newer
+  version, see [supported entities](#supported-home-assistant-entities).
 - Very large Home Assistant setups require either to increase the message size or use the 3rd party HACS component.  
+  Without the component, the list of available entities is read from Home Assistant in one message. This happens when
+  the list is requested, for example in the web configurator, and no longer with each connection.  
   How to increase the message size:
   1. Start the Home Assistant integration setup in the web-configurator.
   2. Select the *Configure enhanced options* checkbox in the first screen and press *Next.*
@@ -275,10 +280,10 @@ parameters. The default URL is `ws://homeassistant.local:8123/api/websocket`.
 ### ha-test
 
 1. Connect to the HA server and authenticate with the token
-2. Subscribe to entity state events: `subscribe_events`
-3. Request the entity states: `get_states`
-4. Print the entities, as the Remote gets them
-5. Disconnect
+2. Request the available entities, as a Remote does. Without the Unfolded Circle component, this reads all states with
+   `get_states`.
+3. Print the entities, as the Remote gets them
+4. Disconnect
 
 ### voice-command
 

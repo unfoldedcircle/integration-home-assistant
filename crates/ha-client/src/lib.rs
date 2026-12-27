@@ -58,6 +58,7 @@ mod error;
 pub use crate::client::{Events, HaClient, connect};
 pub use crate::config::{AccessToken, Config};
 pub use crate::core::{
-    EntityState, Event, Fields, Heartbeat, Key, ShortChange, ShortEvent, ShortStates, Update,
+    EntityState, Event, Fields, Heartbeat, Key, Revision, ShortChange, ShortEvent, ShortStates,
+    Update, UsedEntities,
 };
 pub use crate::error::{ConfigError, ConnectError, EndReason, Loss, ProtocolError, RequestError};

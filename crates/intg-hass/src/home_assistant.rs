@@ -19,11 +19,10 @@ use ucr_integration::supervisor::{ConnectError, Link, RetryPolicy, Supervisor, S
 use ucr_integration::{Error, IntegrationHandle, Remotes, Text, Wanted};
 
 use crate::APP_VERSION;
-use crate::catalog::{Catalog, RemoteView};
-use crate::display::Display;
+use crate::catalog::{Catalog, First, Kept, RemoteView};
 use crate::entities::Commands;
 use crate::settings::{Access, ConnectionSettings, Reconnect, Settings, SettingsStore};
-use crate::voice::{Pipelines, Voice};
+use crate::voice::Voice;
 
 /// The identifier of the hub, for the log.
 const HUB: &str = "home-assistant";
@@ -101,6 +100,7 @@ impl HomeAssistant {
             usable: watch::Sender::new(0),
             options,
             series: Mutex::default(),
+            kept: Kept::default(),
             hub: hub.clone(),
             voice: Voice::new(commands.clone(), assistant),
             commands,
@@ -125,7 +125,8 @@ impl HomeAssistant {
         &self.connector.hub
     }
 
-    /// The client of the connection, if there is one that can be used.
+    /// The client of the connection, if there is one that can be used: Home Assistant has accepted
+    /// its token.
     #[must_use]
     pub fn client(&self) -> Option<HaClient> {
         self.connector.client.borrow().clone()
@@ -221,10 +222,6 @@ struct Series {
     /// Knows whether no Remote needed the connection for a moment since the series began. That can
     /// happen between two attempts, when nothing of the driver runs.
     wanted: Wanted,
-    /// How the sensors are displayed, if it was read in this series.
-    display: Display,
-    /// The Assist pipelines that were read last.
-    pipelines: Pipelines,
 }
 
 impl Series {
@@ -257,13 +254,16 @@ struct Connector {
     /// The series that goes on with the next attempt. None while an attempt runs, so that a series
     /// ends with an attempt the SDK gives up.
     series: Mutex<Option<Series>>,
+    /// The display information and the Assist pipelines that were read last. They outlive a series:
+    /// the connection after a standby converts the first states with them.
+    kept: Kept,
     hub: HubHandle,
     commands: Commands,
     voice: Voice,
     remotes: Remotes,
     /// What was last known of the Remote.
     remote: Mutex<RemoteView>,
-    /// The client of the connection, while it can be used.
+    /// The client of the connection, from the moment Home Assistant has accepted its token.
     client: watch::Sender<Option<HaClient>>,
     /// The way of a refresh to the connection.
     refresh: watch::Sender<Option<mpsc::Sender<Refresh>>>,
@@ -285,8 +285,6 @@ impl Connector {
             current,
             attempts: 0,
             since: Instant::now(),
-            display: Display::default(),
-            pipelines: Pipelines::default(),
         });
         let result = self.connection(&link, &mut series).await;
         if let Err(ConnectError::Unreachable(_)) = result {
@@ -302,8 +300,6 @@ impl Connector {
             access,
             attempts,
             since,
-            display,
-            pipelines,
             ..
         } = series;
         if !access.is_complete() {
@@ -331,7 +327,7 @@ impl Connector {
             self.voice.clone(),
             client.clone(),
             remote.clone(),
-            (display, pipelines),
+            &self.kept,
         );
         let (refresh, mut refreshes) = mpsc::channel(MAX_REFRESHES_WAITING);
         let lent = Lent(self);
@@ -361,7 +357,7 @@ impl Connector {
                 Some((what, done)) = refreshes.recv() => {
                     // A change of the Remotes before this request can still be waiting above.
                     catalog.remote_changed(self.remote(&remotes)).await?;
-                    catalog.refresh(what, done);
+                    catalog.refresh(what, done).await?;
                     continue;
                 }
                 step = catalog.step() => {
@@ -370,12 +366,17 @@ impl Connector {
                 }
             };
             match event {
-                Some(Event::Ready { component }) => {
+                // A command needs no more than this (ADR 0006 item 2): it does not wait for the answer
+                // about the component, nor for the states.
+                Some(Event::Authenticated { .. }) => {
                     info!(attempts, after = ?since.elapsed(), "connected to Home Assistant");
                     usable = true;
-                    lent.set(client.clone(), refresh.clone());
+                    lent.set_client(client.clone());
                     link.connected().await;
                     self.usable.send_replace(current.number);
+                }
+                Some(Event::Ready { component }) => {
+                    lent.set_refresh(refresh.clone());
                     catalog.start(component);
                 }
                 Some(Event::Ended(EndReason::Unauthorized)) => {
@@ -394,7 +395,21 @@ impl Connector {
                     return Err(ConnectError::Unreachable(reason));
                 }
                 Some(Event::ComponentFound) => catalog.start(true),
+                Some(Event::FirstStates {
+                    revision,
+                    states,
+                    missing,
+                    whole,
+                }) => {
+                    let first = First {
+                        states,
+                        missing,
+                        whole,
+                    };
+                    catalog.first_states(revision, first).await?;
+                }
                 Some(Event::States { key, states }) => catalog.states(key, states).await?,
+                // The first states of a subscription have no time: only a change teaches the clock.
                 Some(Event::StateChanged { entity, time_fired }) => {
                     if let Some(fired) = time_fired {
                         self.commands.learn_clock(fired);
@@ -404,7 +419,7 @@ impl Connector {
                 Some(Event::Removed { entity_id }) => catalog.removed(&entity_id).await?,
                 Some(Event::ComponentEntities(states)) => catalog.chosen(&states).await?,
                 // A replaced request for states is one the catalog has replaced itself.
-                Some(Event::Authenticated { .. } | Event::StatesReplaced { .. }) => {}
+                Some(Event::StatesReplaced { .. }) => {}
                 Some(Event::Subscription { key, what }) => {
                     if !catalog.followed(key, &what).await? {
                         self.voice.update(key, what);
@@ -432,8 +447,13 @@ impl Connector {
 struct Lent<'a>(&'a Connector);
 
 impl Lent<'_> {
-    fn set(&self, client: HaClient, refresh: mpsc::Sender<Refresh>) {
+    /// For the commands and the voice sessions, once Home Assistant has accepted the token.
+    fn set_client(&self, client: HaClient) {
         self.0.client.send_replace(Some(client));
+    }
+
+    /// For the requests of a Remote, once the catalog knows where the states come from.
+    fn set_refresh(&self, refresh: mpsc::Sender<Refresh>) {
         self.0.refresh.send_replace(Some(refresh));
     }
 }
@@ -470,7 +490,7 @@ fn config(
             heartbeat.ping_frames,
         ),
         remote_name: remote.name.clone(),
-        subscribed_entities: remote.used.clone(),
+        subscribed_entities: remote.followed(),
         driver_version: APP_VERSION.to_owned(),
         login_only: false,
         trace_incoming: options.trace_incoming,

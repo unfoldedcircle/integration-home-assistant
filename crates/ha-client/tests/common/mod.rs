@@ -28,7 +28,7 @@ pub fn config(ha: &FakeHa) -> Config {
         accept_invalid_certs: false,
         heartbeat: Heartbeat::Off,
         remote_name: "remote-kitchen".to_owned(),
-        subscribed_entities: vec!["light.kitchen".to_owned()],
+        subscribed_entities: vec!["light.kitchen".to_owned()].into(),
         driver_version: "1.2.3".to_owned(),
         trace_incoming: false,
         login_only: false,
@@ -40,13 +40,20 @@ pub fn connect(config: Config) -> (HaClient, Events) {
     ha_client::connect(config).expect("valid settings")
 }
 
-/// Connects, and reads the events up to the one that says that the connection is usable.
+/// Connects, and reads the events up to the one that says that the connection is usable. Without
+/// the component, also the first states.
 pub async fn ready(config: Config) -> (HaClient, Events) {
     let (client, mut events) = connect(config);
     let first = next(&mut events).await;
     assert!(matches!(first, Event::Authenticated { .. }), "{first:?}");
     let second = next(&mut events).await;
-    assert!(matches!(second, Event::Ready { .. }), "{second:?}");
+    let Event::Ready { component } = second else {
+        panic!("not ready: {second:?}");
+    };
+    if !component {
+        let third = next(&mut events).await;
+        assert!(matches!(third, Event::FirstStates { .. }), "{third:?}");
+    }
     (client, events)
 }
 

@@ -17,7 +17,7 @@ use ucr_ws_client::{DisconnectReason, WsClient, WsEvent, WsEvents};
 
 use crate::core::{
     Command, Event, Fields, Frame, Gone, Input, Key, MAX_SUBSCRIPTIONS, Machine, Message, Output,
-    Ticket,
+    Revision, Ticket, UsedEntities,
 };
 use crate::{Config, ConfigError, ConnectError, EndReason, Loss, RequestError};
 
@@ -185,15 +185,42 @@ impl HaClient {
         self.order(Command::SetRemoteName(name.into())).await
     }
 
-    /// Changes the entities whose changes the Unfolded Circle component of Home Assistant sends. It
-    /// can be done at any time before the end of the connection. Without the component, the changes
-    /// of all entities are reported.
+    /// Changes the entities whose changes are reported: those the Remotes use. It can be done at any
+    /// time before the end of the connection.
+    ///
+    /// With the Unfolded Circle component of Home Assistant, the component gets them each time.
+    ///
+    /// Without it, the client subscribes to them, and [`Event::FirstStates`] has their states. Such
+    /// an event with the returned revision or a greater one is for this set. If the set is the same
+    /// for Home Assistant as the one before, nothing is sent, and the revision is the one before,
+    /// whose event may have come already. The order, a second mention and an identifier that is not
+    /// in the form of Home Assistant make no difference.
     ///
     /// # Errors
     ///
     /// [`RequestError::Busy`] or [`RequestError::ConnectionEnded`]. Nothing has changed then.
-    pub async fn set_subscribed_entities(&self, entities: Vec<String>) -> Result<(), RequestError> {
-        self.order(Command::SetSubscribedEntities(entities)).await
+    pub async fn set_subscribed_entities(
+        &self,
+        entities: UsedEntities,
+    ) -> Result<Revision, RequestError> {
+        let command = Command::SetSubscribedEntities(entities);
+        let revision = self.ask(command).await?;
+        Ok(Revision::from_value(&revision))
+    }
+
+    /// Asks for the current states of the used entities again, without the component:
+    /// [`Event::FirstStates`] with the returned revision or a greater one has them.
+    ///
+    /// Nothing is sent if first states are on their way already: then those are the answer. Nothing
+    /// is sent either if no entity is used, or with the component, which is asked with
+    /// [`get_states`](Self::get_states).
+    ///
+    /// # Errors
+    ///
+    /// [`RequestError::ConnectionEnded`]
+    pub async fn resubscribe(&self) -> Result<Revision, RequestError> {
+        let revision = self.ask(Command::Resubscribe).await?;
+        Ok(Revision::from_value(&revision))
     }
 
     /// Sends a message of this type with these members, and waits for the content of its result, at

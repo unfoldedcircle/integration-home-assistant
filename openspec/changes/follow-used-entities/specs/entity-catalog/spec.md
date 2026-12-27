@@ -105,6 +105,32 @@ with its next request.
 - **WHEN** the friendly name is changed to "Desk"
 - **THEN** the Remote gets the definition with the new name
 
+### Requirement: Home Assistant Assist is offered as one voice assistant entity
+
+When Home Assistant has at least one Assist pipeline with a speech-to-text engine, the driver
+SHALL offer one more entity, of the type voice assistant and with the identifier `assist`.
+Without such a pipeline it SHALL offer none.
+The driver SHALL ask Home Assistant for the pipelines after each connection and each time a Remote asks for the available
+entities, and with the Home Assistant component also each time a Remote asks for the entity states. The entity is defined by `voice-assist`.
+
+#### Scenario: Assist is set up
+
+- **GIVEN** Home Assistant has two Assist pipelines
+- **WHEN** a Remote asks for the available entities
+- **THEN** the answer holds exactly one entity of the type voice assistant, with the identifier `assist`
+
+#### Scenario: No pipeline
+
+- **GIVEN** Home Assistant has no Assist pipeline
+- **WHEN** a Remote asks for the available entities
+- **THEN** the answer holds no voice assistant entity
+
+#### Scenario: Request for the entity states without the component
+
+- **GIVEN** no component, and a driver that has read the pipelines on this connection
+- **WHEN** a Remote asks for the entity states
+- **THEN** Home Assistant gets no request for the pipelines
+
 ## REMOVED Requirements
 
 ### Requirement: Without the Home Assistant component all entities are followed

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use fake_ha::{Activity, FakeHa};
+use fake_ha::{Activity, Answer, FakeHa};
 use intg_hass::home_assistant::{ConnectionOptions, HomeAssistant};
 use intg_hass::metadata;
 use intg_hass::settings::{
@@ -23,6 +23,8 @@ use ucr_integration_testing::TestRemote;
 
 pub const TOKEN: &str = "test-token";
 pub const SWITCH: &str = "switch.desk_lamp";
+/// The request for the component.
+pub const INFO: &str = "unfoldedcircle/info";
 /// Long enough to see that nothing more happens, with the short delays of these tests.
 pub const QUIET: Duration = Duration::from_millis(500);
 
@@ -144,6 +146,13 @@ pub fn count(ha: &FakeHa, activity: &Activity) -> usize {
     record.iter().filter(|e| e.activity == *activity).count()
 }
 
+/// Holds the answer that there is no component until it is released. The simulation holds only messages
+/// it knows, or whose answer is set.
+pub fn hold_missing_component(ha: &FakeHa) {
+    ha.answer_always(INFO, Answer::error("unknown_command", "Unknown command."));
+    ha.hold(INFO);
+}
+
 pub async fn refused(ha: &FakeHa) {
     ha.expect("an attempt", |entry| entry.activity == Activity::Refused)
         .await;
@@ -153,10 +162,42 @@ pub async fn event(remote: &mut TestRemote, name: &str) {
     remote.send_event(name, None).await.expect("sent");
 }
 
+/// Waits until the driver has read everything the Remote has sent so far. The first answer comes after
+/// the Remote has answered the questions of the driver, and the second after the driver has read that.
+pub async fn handled(remote: &mut TestRemote) {
+    for _ in 0..2 {
+        let answer = remote.request("get_driver_version", None).await;
+        answer.expect("an answer");
+    }
+}
+
 pub async fn subscribe(remote: &mut TestRemote, entities: &[&str]) {
     let ids = json!({"entity_ids": entities});
     let answer = remote.request("subscribe_events", Some(ids)).await;
     assert_eq!(answer.expect("an answer")["code"], 200);
+}
+
+pub async fn unsubscribe(remote: &mut TestRemote, entities: &[&str]) {
+    let ids = json!({"entity_ids": entities});
+    let answer = remote.request("unsubscribe_events", Some(ids)).await;
+    assert_eq!(answer.expect("an answer")["code"], 200);
+}
+
+/// Subscribes to all entities: the request names none.
+pub async fn subscribe_to_all(remote: &mut TestRemote) {
+    let answer = remote.request("subscribe_events", None).await;
+    assert_eq!(answer.expect("an answer")["code"], 200);
+}
+
+/// Waits for the subscription of the driver to these entities.
+pub async fn subscription(ha: &FakeHa, entities: &[&str]) -> Value {
+    let what = format!("the subscription to {entities:?}");
+    let named = |message: &Value| message["entity_ids"] == json!(entities);
+    let entry = ha.expect(&what, |entry| {
+        entry.message("subscribe_entities").is_some_and(named)
+    });
+    let entry = entry.await;
+    entry.message("subscribe_entities").cloned().expect("it")
 }
 
 pub fn switch_on() -> Option<Value> {
@@ -166,6 +207,14 @@ pub fn switch_on() -> Option<Value> {
 /// A command without parameters.
 pub fn command(entity_type: &str, entity_id: &str, cmd_id: &str) -> Option<Value> {
     Some(json!({"entity_type": entity_type, "entity_id": entity_id, "cmd_id": cmd_id}))
+}
+
+/// Waits for this message about an entity, and passes over those about others.
+pub async fn message(remote: &mut TestRemote, msg: &str, entity_id: &str) -> Value {
+    let what = format!("{msg} of {entity_id}");
+    let matches = |m: &Value| m["msg"] == msg && m["msg_data"]["entity_id"] == entity_id;
+    let message = remote.expect(&what, matches).await;
+    message.expect("the message")["msg_data"].clone()
 }
 
 /// The state of the switch in the next change.
@@ -286,11 +335,27 @@ pub async fn heard(remote: &mut TestRemote, time: Duration) -> Vec<String> {
     let mut heard = Vec::new();
     let end = tokio::time::Instant::now() + time;
     while let Ok(Ok(message)) = tokio::time::timeout_at(end, remote.next_message()).await {
-        let (msg, data) = (&message["msg"], &message["msg_data"]);
-        if msg.as_str().is_some_and(|msg| msg.starts_with("entity_")) {
-            let state = &data["attributes"]["state"];
-            heard.push(format!("{msg} {} {state}", data["entity_id"]).replace('"', ""));
-        }
+        heard.extend(about_entity(&message));
     }
     heard
+}
+
+/// The same up to this message, which has to come. It is not among them.
+pub async fn heard_before(remote: &mut TestRemote, last: &str) -> Vec<String> {
+    let mut heard = Vec::new();
+    loop {
+        let message = remote.next_message().await;
+        let message = message.unwrap_or_else(|error| panic!("no {last}: {error}, but {heard:?}"));
+        match about_entity(&message) {
+            Some(message) if message == last => return heard,
+            message => heard.extend(message),
+        }
+    }
+}
+
+fn about_entity(message: &Value) -> Option<String> {
+    let (msg, data) = (message["msg"].as_str()?, &message["msg_data"]);
+    let state = &data["attributes"]["state"];
+    let line = || format!("{msg} {} {state}", data["entity_id"]).replace('"', "");
+    msg.starts_with("entity_").then(line)
 }

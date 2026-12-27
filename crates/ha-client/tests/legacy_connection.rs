@@ -49,11 +49,11 @@ const PINGS: usize = 8;
 #[tokio::test]
 async fn ready_follows_the_confirmed_subscription() {
     let ha = FakeHa::start().await;
-    ha.hold("subscribe_events");
+    ha.hold("subscribe_entities");
     let (client, mut events) = connect(config(&ha));
     let authenticated = next(&mut events).await;
     assert!(matches!(authenticated, Event::Authenticated { .. }));
-    ha.expect_message("subscribe_events").await;
+    ha.expect_message("subscribe_entities").await;
 
     // An answer that is an event: a `Ready` sent before it would be read first.
     let key = client.new_key();
@@ -71,16 +71,12 @@ async fn ready_follows_the_confirmed_subscription() {
         "{event:?}"
     );
 
-    ha.release("subscribe_events");
+    ha.release("subscribe_entities");
     let ready = Event::Ready { component: false };
     assert_eq!(next(&mut events).await, ready);
 
     ha.expect_client().await;
-    let subscriptions = ha.messages("subscribe_events");
-    let state_changes = subscriptions
-        .iter()
-        .filter(|message| message["event_type"] == "state_changed");
-    assert_eq!(state_changes.count(), 1);
+    assert_eq!(ha.messages("subscribe_entities").len(), 1);
 }
 
 // `lost_connection_is_reconnected_with_a_new_session`
@@ -106,7 +102,7 @@ async fn a_new_client_after_a_lost_connection_has_a_session_of_its_own() {
     };
     let expected = [
         (json!("unfoldedcircle/info"), json!(1)),
-        (json!("subscribe_events"), json!(2)),
+        (json!("subscribe_entities"), json!(2)),
         (json!("subscribe_events"), json!(3)),
     ];
 

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use ucr_ws_client::WebSocketConfig;
 
-use crate::{ConfigError, Heartbeat};
+use crate::{ConfigError, Heartbeat, UsedEntities};
 
 /// Everything a connection needs. What outlives a connection is kept by the owner of the client,
 /// and given to each new one.
@@ -30,9 +30,9 @@ pub struct Config {
     /// The name of the Remote, or an empty text while it is not known. See
     /// [`HaClient::set_remote_name`](crate::HaClient::set_remote_name).
     pub remote_name: String,
-    /// The entities the Remote uses. See
+    /// The entities the Remotes use. See
     /// [`HaClient::set_subscribed_entities`](crate::HaClient::set_subscribed_entities).
-    pub subscribed_entities: Vec<String>,
+    pub subscribed_entities: UsedEntities,
     /// The version of the driver, for the Unfolded Circle component of Home Assistant.
     pub driver_version: String,
     /// Whether to do nothing but log in, to find out whether the address and the token work. The
@@ -138,7 +138,7 @@ pub(crate) mod tests {
             accept_invalid_certs: false,
             heartbeat: Heartbeat::new(Duration::from_secs(20), Duration::from_secs(40), false),
             remote_name: "remote-kitchen".to_owned(),
-            subscribed_entities: vec!["light.kitchen".to_owned()],
+            subscribed_entities: vec!["light.kitchen".to_owned()].into(),
             driver_version: "1.2.3".to_owned(),
             login_only: false,
             trace_incoming: false,

@@ -7,7 +7,10 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Driver, QUIET, SWITCH, available, available_ids, command, event, states, subscribe};
+use common::{
+    Driver, QUIET, SWITCH, available, available_ids, command, event, heard, message, states,
+    subscribe, subscription,
+};
 use fake_ha::{Answer, FakeHa};
 use serde_json::{Value, json};
 use ucr_integration_testing::TestRemote;
@@ -15,14 +18,6 @@ use ucr_integration_testing::TestRemote;
 /// The host name of the simulated Remote.
 const NAME: &str = "test-remote";
 const STATES: &str = "unfoldedcircle/entities/states";
-
-/// Waits for this message about an entity, and passes over those about others.
-async fn message(remote: &mut TestRemote, msg: &str, entity_id: &str) -> Value {
-    let what = format!("{msg} of {entity_id}");
-    let matches = |m: &Value| m["msg"] == msg && m["msg_data"]["entity_id"] == entity_id;
-    let message = remote.expect(&what, matches).await;
-    message.expect("the message")["msg_data"].clone()
-}
 
 /// Waits until the Remote is told that the switch is on.
 async fn switched_on(remote: &mut TestRemote) {
@@ -32,6 +27,20 @@ async fn switched_on(remote: &mut TestRemote) {
         .expect("the state ON", matches)
         .await
         .expect("a change");
+}
+
+/// How many messages Home Assistant got that read states or what they are converted with.
+fn reads(ha: &FakeHa) -> usize {
+    let kinds = [
+        "get_states",
+        "subscribe_entities",
+        "config/entity_registry/list_for_display",
+        "frontend/get_translations",
+        "assist_pipeline/pipeline/list",
+    ];
+    let record = ha.record();
+    let read = |entry: &&fake_ha::Entry| kinds.iter().any(|kind| entry.message(kind).is_some());
+    record.iter().filter(read).count()
 }
 
 /// The entities named in the last request for states to the component, and the name of the Remote.
@@ -111,20 +120,24 @@ async fn a_change_goes_to_the_remote_that_subscribed() {
     ha.set_state(SWITCH, "on", json!({}));
     let change = message(&mut remote, "entity_change", SWITCH).await;
     assert_eq!(change["attributes"], json!({"state": "ON"}));
-    // Without the component the states are read once.
+    // Without the component all states are read for the request for the available entities only.
     assert_eq!(ha.messages("get_states").len(), 1);
 }
 
 #[tokio::test]
-async fn an_entity_that_is_new_renamed_or_removed_is_told_at_once() {
+async fn a_used_entity_that_is_renamed_or_removed_is_told_at_once_and_a_new_one_when_it_is_read() {
     let ha = FakeHa::start().await;
     ha.set_state(SWITCH, "off", json!({"friendly_name": "Lamp"}));
     let driver = Driver::start(&ha).await;
     let mut remote = driver.remote().await;
-    message(&mut remote, "entity_available", SWITCH).await;
     assert_eq!(available_ids(&mut remote).await, [SWITCH]);
+    message(&mut remote, "entity_available", SWITCH).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
 
+    // Home Assistant reports only the entities a Remote uses: a new one is read with the list.
     ha.set_state("scene.night", "unknown", json!({}));
+    assert_eq!(available_ids(&mut remote).await, ["scene.night", SWITCH]);
     message(&mut remote, "entity_available", "scene.night").await;
 
     ha.set_state(SWITCH, "off", json!({"friendly_name": "Desk"}));
@@ -175,19 +188,22 @@ async fn after_a_wake_up_the_answer_waits_for_a_slow_home_assistant() {
     ha.expect_end().await;
     ha.set_state(SWITCH, "on", json!({}));
 
-    ha.hold("get_states");
+    // The states of the used entities come with the subscription to them.
+    ha.hold("subscribe_entities");
     event(&mut remote, "exit_standby").await;
     let request = remote.send_request("get_entity_states", None).await;
     let request = request.expect("sent");
-    ha.expect_message("get_states").await;
-    ha.expect_message("get_states").await;
+    ha.expect_message("subscribe_entities").await;
+    ha.expect_message("subscribe_entities").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    ha.release("get_states");
+    ha.release("subscribe_entities");
     let answer = remote.expect_response(request).await.expect("an answer");
     assert_eq!(
         answer["msg_data"][0]["attributes"]["state"], "ON",
         "{answer}"
     );
+    // All states were read for the request for the available entities, and not for the wake-up.
+    assert_eq!(ha.messages("get_states").len(), 1);
 }
 
 #[tokio::test]
@@ -198,22 +214,271 @@ async fn after_a_broken_connection_the_answer_waits_for_a_slow_home_assistant() 
     let mut remote = driver.remote().await;
     available(&mut remote).await;
     subscribe(&mut remote, &[SWITCH]).await;
-    ha.expect_message("get_states").await;
+    ha.expect_message("subscribe_entities").await;
 
-    ha.hold("get_states");
+    ha.hold("subscribe_entities");
     ha.drop_connections();
     ha.set_state(SWITCH, "on", json!({}));
-    ha.expect_message("get_states").await;
+    ha.expect_message("subscribe_entities").await;
     driver.usable().await;
     let request = remote.send_request("get_entity_states", None).await;
     let request = request.expect("sent");
     tokio::time::sleep(Duration::from_millis(200)).await;
-    ha.release("get_states");
+    ha.release("subscribe_entities");
     let answer = remote.expect_response(request).await.expect("an answer");
     assert_eq!(
         answer["msg_data"][0]["attributes"]["state"], "ON",
         "{answer}"
     );
+}
+
+#[tokio::test]
+async fn a_request_for_the_states_reads_nothing_while_they_are_current() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
+    // The display information of the connection is read by now.
+    tokio::time::sleep(QUIET).await;
+
+    let before = reads(&ha);
+    ha.set_state(SWITCH, "on", json!({}));
+    switched_on(&mut remote).await;
+    for _ in 0..2 {
+        assert_eq!(states(&mut remote).await, [(SWITCH.into(), "ON".into())]);
+    }
+    // The same entities again are no other subscription.
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "ON".into())]);
+    assert_eq!(reads(&ha), before);
+}
+
+#[tokio::test]
+async fn the_answer_waits_for_the_first_states_of_an_entity_that_is_used_from_now_on() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    ha.set_state("switch.other", "off", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
+
+    // Nobody uses it: the driver is not told.
+    ha.set_state("switch.other", "on", json!({}));
+    ha.hold("subscribe_entities");
+    subscribe(&mut remote, &["switch.other"]).await;
+    let request = remote.send_request("get_entity_states", None).await;
+    let request = request.expect("sent");
+    subscription(&ha, &[SWITCH, "switch.other"]).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    ha.release("subscribe_entities");
+    let answer = remote.expect_response(request).await.expect("an answer");
+    let state = |entity: &Value| entity["attributes"]["state"].clone();
+    let states: Vec<Value> = answer["msg_data"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(state)
+        .collect();
+    assert_eq!(states, ["OFF", "ON"], "{answer}");
+    assert_eq!(ha.messages("get_states").len(), 1);
+}
+
+#[tokio::test]
+async fn a_newer_subscription_answers_the_request_that_waits_for_the_one_before() {
+    let ha = FakeHa::start().await;
+    for id in [SWITCH, "switch.other", "switch.third"] {
+        ha.set_state(id, "off", json!({}));
+    }
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
+    ha.set_state("switch.other", "on", json!({}));
+    ha.set_state("switch.third", "on", json!({}));
+
+    ha.hold("subscribe_entities");
+    subscribe(&mut remote, &["switch.other"]).await;
+    subscription(&ha, &[SWITCH, "switch.other"]).await;
+    let request = remote.send_request("get_entity_states", None).await;
+    let request = request.expect("sent");
+    // The set changes before Home Assistant has answered: the next subscription follows the answer.
+    subscribe(&mut remote, &["switch.third"]).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    ha.release("subscribe_entities");
+    subscription(&ha, &[SWITCH, "switch.other", "switch.third"]).await;
+    let answer = remote.expect_response(request).await.expect("an answer");
+    let state = |entity: &Value| entity["attributes"]["state"].clone();
+    let states: Vec<Value> = answer["msg_data"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(state)
+        .collect();
+    assert_eq!(states, ["OFF", "ON", "ON"], "{answer}");
+}
+
+#[tokio::test]
+async fn a_request_that_waits_for_first_states_is_answered_when_the_connection_ends() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    ha.set_state("switch.other", "off", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
+
+    ha.hold("subscribe_entities");
+    subscribe(&mut remote, &["switch.other"]).await;
+    subscription(&ha, &[SWITCH, "switch.other"]).await;
+    let request = remote.send_request("get_entity_states", None).await;
+    let request = request.expect("sent");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    ha.refuse_connections(true);
+    ha.drop_connections();
+    // Well before the 5 seconds after which the SDK gives a request up.
+    let asked = tokio::time::Instant::now();
+    let answer = remote.expect_response(request).await.expect("an answer");
+    assert!(asked.elapsed() < Duration::from_secs(1), "{answer}");
+    assert_eq!(answer["code"], 200, "{answer}");
+}
+
+#[tokio::test]
+async fn a_request_that_waits_for_first_states_gets_those_of_the_component_that_is_found() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    ha.set_state("switch.other", "off", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
+    ha.set_state("switch.other", "on", json!({}));
+
+    ha.hold("subscribe_entities");
+    subscribe(&mut remote, &["switch.other"]).await;
+    subscription(&ha, &[SWITCH, "switch.other"]).await;
+    let request = remote.send_request("get_entity_states", None).await;
+    let request = request.expect("sent");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // No first states come any more.
+    ha.add_remote(NAME, &[SWITCH, "switch.other"]);
+    ha.set_component(true);
+    ha.load_component("unfoldedcircle");
+    let answer = remote.expect_response(request).await.expect("an answer");
+    let state = |entity: &Value| entity["attributes"]["state"].clone();
+    let states: Vec<Value> = answer["msg_data"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(state)
+        .collect();
+    assert_eq!(states, ["OFF", "ON"], "{answer}");
+    ha.expect_message(STATES).await;
+}
+
+#[tokio::test]
+async fn after_a_wake_up_what_no_remote_uses_stays_as_it_was() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    ha.set_state("switch.other", "off", json!({"friendly_name": "Other"}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
+    // What it was told about the whole list.
+    heard(&mut remote, QUIET).await;
+
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    ha.set_state(SWITCH, "on", json!({}));
+    ha.set_state("switch.other", "on", json!({"friendly_name": "Another"}));
+    event(&mut remote, "exit_standby").await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "ON".into())]);
+    // Only the used entity was read, for the answer: the Remote hears of nothing else.
+    assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
+    assert_eq!(ha.messages("get_states").len(), 1);
+
+    // A command for the other one works as before.
+    let answer = remote.request("entity_command", command("switch", "switch.other", "off"));
+    assert_eq!(answer.await.expect("an answer")["code"], 200);
+    let call = ha.expect_message("call_service").await;
+    assert_eq!(call["target"]["entity_id"], "switch.other");
+
+    // The whole list has what has changed of it.
+    let entities = available(&mut remote).await;
+    assert_eq!(entities[1]["name"], json!({"en": "Another"}));
+    assert_eq!(ha.messages("get_states").len(), 2);
+}
+
+#[tokio::test]
+async fn a_used_entity_that_is_gone_after_a_wake_up_is_told_and_the_others_stay() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    ha.set_state("switch.other", "off", json!({}));
+    ha.set_state("switch.unused", "off", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH, "switch.other"]).await;
+    assert_eq!(states(&mut remote).await.len(), 2);
+    // What it was told about the whole list.
+    heard(&mut remote, QUIET).await;
+
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    ha.remove_state("switch.other");
+    event(&mut remote, "exit_standby").await;
+    message(&mut remote, "entity_removed", "switch.other").await;
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
+    assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
+    assert_eq!(ha.messages("get_states").len(), 1);
+    assert_eq!(available_ids(&mut remote).await, [SWITCH, "switch.unused"]);
+}
+
+#[tokio::test]
+async fn changes_while_all_states_are_read_are_in_the_list_and_not_taken_back() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    ha.set_state("switch.other", "off", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH, "switch.other", "switch.new"]).await;
+    let expected = [(SWITCH, "OFF"), ("switch.other", "OFF")];
+    let expected = expected.map(|(id, state)| (id.to_owned(), state.to_owned()));
+    assert_eq!(states(&mut remote).await, expected);
+
+    ha.hold("get_states");
+    let request = remote.send_request("get_available_entities", None).await;
+    let request = request.expect("sent");
+    ha.expect_message("get_states").await;
+    ha.expect_message("get_states").await;
+    // Home Assistant reports them before it answers the request.
+    ha.set_state(SWITCH, "on", json!({}));
+    ha.remove_state("switch.other");
+    ha.set_state("switch.new", "on", json!({}));
+    switched_on(&mut remote).await;
+    message(&mut remote, "entity_removed", "switch.other").await;
+    message(&mut remote, "entity_available", "switch.new").await;
+    // What it was told so far.
+    heard(&mut remote, Duration::from_millis(200)).await;
+    ha.release("get_states");
+    let answer = remote.expect_response(request).await.expect("an answer");
+    let entities = answer["msg_data"]["available_entities"].as_array();
+    assert_eq!(entities.expect("a list").len(), 2, "{answer}");
+    let expected = [(SWITCH, "ON"), ("switch.new", "ON")];
+    let expected = expected.map(|(id, state)| (id.to_owned(), state.to_owned()));
+    assert_eq!(states(&mut remote).await, expected);
+    // Nothing more was told because of the list.
+    assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
 }
 
 #[tokio::test]
@@ -330,6 +595,9 @@ async fn a_refused_request_for_the_states_ends_the_connection_and_is_tried_again
     ha.answer_once("get_states", Answer::error("unknown_error", "no"));
     let driver = Driver::start(&ha).await;
     let mut remote = driver.remote().await;
+    // All states are read for this request, and the list was never read before.
+    let answer = remote.request("get_available_entities", None).await;
+    assert_eq!(answer.expect("an answer")["code"], 503);
     ha.expect_client().await;
     ha.expect_client().await;
     // After a failed attempt, a request is not kept waiting for the next one.

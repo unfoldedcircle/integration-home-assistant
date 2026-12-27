@@ -9,8 +9,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    Driver, QUIET, SWITCH, available_ids, command, event, heard, named_remote, states, subscribe,
-    tell,
+    Driver, QUIET, SWITCH, available_ids, command, event, heard, heard_before, named_remote,
+    states, subscribe, tell,
 };
 use fake_ha::{Answer, FakeHa};
 use serde_json::{Value, json};
@@ -209,6 +209,22 @@ async fn an_old_state_is_corrected_also_if_the_remote_does_not_ask() {
     assert_eq!(last, Some("entity_change switch.other ON"), "{messages:?}");
 }
 
+#[tokio::test]
+async fn a_used_entity_that_changes_or_is_removed_is_told() {
+    let ha = home_assistant().await;
+    let driver = Driver::start(&ha).await;
+    let mut remote = named_remote(&driver, Some(NAME)).await;
+    available_ids(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    states(&mut remote).await;
+    heard(&mut remote, QUIET).await;
+    ha.set_state(SWITCH, "on", json!({}));
+    ha.remove_state(SWITCH);
+    let told = heard_before(&mut remote, "entity_removed switch.desk_lamp null").await;
+    assert_eq!(told, ["entity_change switch.desk_lamp ON"]);
+    assert_eq!(states(&mut remote).await, []);
+}
+
 /// The subscription and the request arrive together, while the connection has much to do.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_request_after_a_subscription_names_the_new_entity() {
@@ -307,6 +323,11 @@ async fn found_during(request: &str) {
     ha.hold(request);
     let driver = Driver::start(&ha).await;
     let mut remote = named_remote(&driver, None).await;
+    if request == "get_states" {
+        // Without the component, all states are read for a request for the available entities.
+        let asked = remote.send_request("get_available_entities", None).await;
+        asked.expect("sent");
+    }
     ha.expect_message(request).await;
     ha.set_component(true);
     ha.load_component("unfoldedcircle");

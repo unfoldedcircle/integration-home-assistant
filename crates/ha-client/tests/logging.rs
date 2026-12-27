@@ -9,9 +9,10 @@ mod common;
 use std::fmt::{Debug, Write};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use common::{LIMIT, closed, config, end, ms, ready};
-use fake_ha::{Entry, FakeHa};
-use ha_client::{Config, EndReason, Fields, RequestError};
+use common::{LIMIT, closed, config, connect, end, ms, next, ready};
+use fake_ha::{Answer, Entry, FakeHa};
+use ha_client::{Config, EndReason, Fields, ProtocolError, RequestError};
+use serde_json::json;
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level, Metadata, Subscriber, span};
 
@@ -135,4 +136,53 @@ async fn a_service_call_that_would_arrive_late_is_dropped_with_a_warning_without
     // Without the switch for the content, the type of each sent message is logged.
     let typed = "ha_client::client message=<- call_service".to_owned();
     assert!(log.contains(&(Level::DEBUG, typed)));
+}
+
+#[tokio::test]
+async fn a_home_assistant_without_the_subscription_is_named_as_too_old() {
+    let log = installed();
+    let refusals = [
+        (
+            "unknown_command",
+            "Home Assistant 2022.3.8 is too old: 2022.4 or newer is required",
+        ),
+        (
+            "invalid_format",
+            "Home Assistant refused the subscription to the used entities: invalid_format",
+        ),
+    ];
+    for (code, expected) in refusals {
+        let ha = FakeHa::builder().version("2022.3.8").start().await;
+        ha.answer_once(
+            "subscribe_entities",
+            Answer::error(code, "of light.private"),
+        );
+        let (_client, mut events) = connect(config(&ha));
+        let reason = EndReason::Protocol(ProtocolError::SubscriptionRefused);
+        assert_eq!(end(&mut events).await, reason);
+        let log = log.0.lock().expect("not poisoned");
+        let line = format!("ha_client::core::component message={expected}");
+        assert!(log.contains(&(Level::ERROR, line)), "{log:#?}");
+        // The text of Home Assistant can name what the user has.
+        assert!(!log.iter().any(|(_, line)| line.contains("light.private")));
+    }
+}
+
+#[tokio::test]
+async fn the_states_of_the_used_entities_are_not_logged() {
+    let log = installed();
+    let ha = FakeHa::start().await;
+    ha.set_state("light.kitchen", "secret-1", json!({"name": "secret-2"}));
+    let (client, mut events) = ready(config(&ha)).await;
+    ha.set_state("light.kitchen", "secret-3", json!({"name": "secret-4"}));
+    client.resubscribe().await.expect("sent");
+    while !matches!(
+        next(&mut events).await,
+        ha_client::Event::FirstStates { .. }
+    ) {}
+    client.close();
+    end(&mut events).await;
+    let log = log.0.lock().expect("not poisoned");
+    let secret = |(_, line): &&(Level, String)| line.contains("secret-");
+    assert_eq!(log.iter().find(secret), None);
 }

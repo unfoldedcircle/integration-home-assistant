@@ -4,18 +4,19 @@
 //! The Unfolded Circle component of Home Assistant: its messages, the check for it, and where the
 //! changes of states come from.
 //!
-//! Without the component the client subscribes to every state change of Home Assistant itself.
-//! With it, the component sends the changes of the entities the Remote uses. A component that
-//! becomes available later is found by asking again: see [`Component::repeat`].
+//! Without the component the client subscribes to the entities the Remotes use itself, see
+//! [`UsedStates`]. With it, the component sends their changes. A component that becomes available
+//! later is found by asking again: see [`Component::repeat`].
 
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
-use super::protocol::{Fields, Key, Message, Outgoing, SendError, Session};
+use super::protocol::{Fields, Key, Message, SendError, Session};
+use super::used::{Revision, UsedEntities, UsedStates};
 use crate::{Config, ProtocolError, RequestError};
 
 /// The name of the component in Home Assistant.
@@ -24,6 +25,9 @@ const DOMAIN: &str = "unfoldedcircle";
 /// After how many seconds the request for the component is repeated, each counted from the one
 /// before.
 const REPEATS: [u64; 7] = [5, 10, 20, 40, 80, 160, 320];
+
+/// The first version of Home Assistant that has `subscribe_entities`.
+const OLDEST_VERSION: &str = "2022.4";
 
 /// The state of an entity, as Home Assistant sent it.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,8 +43,16 @@ pub struct EntityState {
 /// What an answer or an event meant for the connection or its owner.
 #[derive(Debug, PartialEq)]
 pub enum Meaning {
-    /// The client has a source of state changes: the component, or its own subscription.
+    /// The client has a source of state changes: the component, or its own subscription, which it
+    /// needs only if an entity is used. It can be told more than once.
     Source { component: bool },
+    /// The first states of the own subscription, or that there is none.
+    First {
+        revision: Revision,
+        states: Vec<EntityState>,
+        missing: Vec<String>,
+        whole: bool,
+    },
     /// The answer to a states request.
     States { key: Key, states: Vec<EntityState> },
     /// A state has changed.
@@ -56,6 +68,15 @@ pub enum Meaning {
     Fault(ProtocolError),
 }
 
+/// What follows from something that happened.
+#[derive(Debug, Default)]
+pub struct Done {
+    /// The messages for the queue of the connection, in their order.
+    pub messages: Vec<Message>,
+    /// What it meant, in this order.
+    pub meanings: Vec<Meaning>,
+}
+
 /// What the client knows of the component on one connection.
 ///
 /// It keeps one request and one subscription of each purpose. A newer one replaces the one before,
@@ -66,13 +87,15 @@ pub struct Component {
     remote_name: String,
     entities: Vec<String>,
     driver_version: String,
+    /// The version of Home Assistant.
+    ha_version: String,
     found: bool,
     /// The request for the component that waits for its answer.
     info: Option<u32>,
     /// The states request that waits for its answer.
     states: Option<(u32, Key)>,
-    /// The own subscription to every state change, while the component is not found.
-    state_changes: Option<u32>,
+    /// The own subscription to the used entities, while the component is not found.
+    used: UsedStates,
     /// The subscription to the loading of components, while the component is not found.
     loading: Option<u32>,
     /// It is made once, also when it was refused.
@@ -91,12 +114,13 @@ impl Component {
     pub fn new(config: &Config) -> Self {
         Self {
             remote_name: config.remote_name.clone(),
-            entities: config.subscribed_entities.clone(),
+            entities: config.subscribed_entities.entities.clone(),
             driver_version: config.driver_version.clone(),
+            ha_version: String::new(),
             found: false,
             info: None,
             states: None,
-            state_changes: None,
+            used: UsedStates::new(&config.subscribed_entities),
             loading: None,
             loading_asked: false,
             entity_changes: None,
@@ -111,12 +135,19 @@ impl Component {
         self.found
     }
 
-    /// Asks for the component for the first time.
+    /// Which set of used entities the client follows itself, or will follow.
+    pub fn revision(&self) -> Revision {
+        self.used.revision()
+    }
+
+    /// Asks for the component for the first time, on a Home Assistant with this version.
     pub fn start(
         &mut self,
+        ha_version: &str,
         session: &mut Session,
         now: Instant,
     ) -> Result<Vec<Message>, SendError> {
+        ha_version.clone_into(&mut self.ha_version);
         self.wait_for_next(now);
         self.ask(session)
     }
@@ -195,59 +226,74 @@ impl Component {
         Ok(messages)
     }
 
-    /// Takes the entities the Remote uses, and tells them to the component if that is found.
+    /// Takes the entities the Remotes use, and tells them to the component if that is found, or
+    /// follows them.
     pub fn set_entities(
         &mut self,
-        entities: Vec<String>,
+        entities: UsedEntities,
         session: &mut Session,
-    ) -> Result<Vec<Message>, SendError> {
-        self.entities = entities;
-        let mut messages = Vec::new();
+    ) -> Result<Done, SendError> {
+        let mut done = Done::default();
+        self.used.set(&entities, session, &mut done)?;
+        self.entities = entities.entities;
         if self.found {
-            self.renew_configuration(session, &mut messages)?;
-            self.renew_entity_changes(session, &mut messages)?;
+            self.renew_configuration(session, &mut done.messages)?;
+            self.renew_entity_changes(session, &mut done.messages)?;
         }
-        Ok(messages)
+        Ok(done)
     }
 
-    /// Takes the result of a request or a subscription of the client itself. What has to be sent
-    /// because of it is added to `messages`.
+    /// Asks for the first states of the used entities again, if the client follows them itself.
+    pub fn resubscribe(&mut self, session: &mut Session) -> Result<Done, SendError> {
+        let mut done = Done::default();
+        self.used.resubscribe(session, &mut done)?;
+        Ok(done)
+    }
+
+    /// Takes the result of a request or a subscription of the client itself.
     pub fn on_result(
         &mut self,
         id: u32,
         outcome: Result<Value, RequestError>,
         session: &mut Session,
-        messages: &mut Vec<Message>,
-    ) -> Result<Option<Meaning>, SendError> {
+    ) -> Result<Done, SendError> {
+        let mut done = Done::default();
+        if self.used.is(id) {
+            match outcome {
+                Ok(_) => self.used.on_confirmed(session, &mut done)?,
+                Err(error) => {
+                    self.log_refusal(code_of(&error));
+                    let fault = Meaning::Fault(ProtocolError::SubscriptionRefused);
+                    done.meanings.push(fault);
+                }
+            }
+            return Ok(done);
+        }
         let id = Some(id);
         if id == self.info {
             self.info = None;
-            return match outcome {
-                Ok(_) => self.on_found(session, messages).map(Some),
+            match outcome {
+                Ok(_) => self.on_found(session, &mut done)?,
                 Err(error) => {
                     debug!("The component is not found: {}", code_of(&error));
-                    self.on_missing(session, messages).map(|()| None)
+                    self.on_missing(session, &mut done)?;
                 }
-            };
+            }
+            return Ok(done);
         }
         if let Some((_, key)) = self.states.take_if(|(states, _)| id == Some(*states)) {
-            return Ok(match outcome {
-                Ok(Value::Array(states)) => Some(Meaning::States {
+            match outcome {
+                Ok(Value::Array(states)) => done.meanings.push(Meaning::States {
                     key,
                     states: states_of(states),
                 }),
-                Ok(_) => {
-                    warn!("Home Assistant answered a states request without a list");
-                    None
+                Ok(_) => warn!("Home Assistant answered a states request without a list"),
+                Err(_) => {
+                    let fault = Meaning::Fault(ProtocolError::StatesRefused);
+                    done.meanings.push(fault);
                 }
-                Err(_) => Some(Meaning::Fault(ProtocolError::StatesRefused)),
-            });
-        }
-        if id == self.state_changes {
-            return Ok(Some(match outcome {
-                Ok(_) => Meaning::Source { component: false },
-                Err(_) => Meaning::Fault(ProtocolError::SubscriptionRefused),
-            }));
+            }
+            return Ok(done);
         }
         // The rest is not vital: the connection stays without it.
         if let Err(error) = outcome {
@@ -263,71 +309,73 @@ impl Component {
                 }
             }
         }
-        Ok(None)
+        Ok(done)
     }
 
-    /// Takes an event of a subscription of the client itself. What has to be sent because of it is
-    /// added to `messages`.
+    /// Takes an event of a subscription of the client itself.
     pub fn on_event(
         &mut self,
         id: u32,
         mut event: Value,
         session: &mut Session,
-        messages: &mut Vec<Message>,
-    ) -> Result<Option<Meaning>, SendError> {
+    ) -> Result<Done, SendError> {
+        let mut done = Done::default();
+        if self.used.is(id) {
+            self.used.on_event(&event, &mut done);
+            return Ok(done);
+        }
         let id = Some(id);
-        if id == self.state_changes || id == self.entity_changes {
-            return Ok(change_of(event));
+        if id == self.entity_changes {
+            done.meanings.extend(change_of(event));
+            return Ok(done);
         }
         if id == self.loading && event["data"]["component"] == DOMAIN {
-            messages.extend(self.ask(session)?);
+            done.messages.extend(self.ask(session)?);
         }
         if id == self.configuration
             && let Some(Value::Array(states)) = event.get_mut("data").map(Value::take)
         {
-            return Ok(Some(Meaning::Entities(states_of(states))));
+            done.meanings.push(Meaning::Entities(states_of(states)));
         }
-        Ok(None)
+        Ok(done)
     }
 
     /// Changes over from the own subscriptions to those of the component.
-    fn on_found(
-        &mut self,
-        session: &mut Session,
-        messages: &mut Vec<Message>,
-    ) -> Result<Meaning, SendError> {
+    fn on_found(&mut self, session: &mut Session, done: &mut Done) -> Result<(), SendError> {
         info!("The Unfolded Circle component of Home Assistant is found");
         self.found = true;
         self.due = None;
-        let own = [self.state_changes.take(), self.loading.take()];
-        for id in own.into_iter().flatten() {
-            session.own_forget(id);
-            let fields = Fields::from_iter([("subscription".to_owned(), id.into())]);
-            messages.push(session.send("unsubscribe_events", fields)?.message);
+        self.used.stop(session, done)?;
+        if let Some(id) = self.loading.take() {
+            done.messages.push(unsubscribe_events(id, session)?);
         }
-        self.renew_configuration(session, messages)?;
-        self.renew_entity_changes(session, messages)?;
-        Ok(Meaning::Source { component: true })
+        self.renew_configuration(session, &mut done.messages)?;
+        self.renew_entity_changes(session, &mut done.messages)?;
+        done.meanings.push(Meaning::Source { component: true });
+        Ok(())
     }
 
-    /// Subscribes to what tells the state changes and the component without the component.
-    fn on_missing(
-        &mut self,
-        session: &mut Session,
-        messages: &mut Vec<Message>,
-    ) -> Result<(), SendError> {
-        if self.state_changes.is_none() {
-            let subscription = subscribe_events("state_changed", session)?;
-            self.state_changes = Some(subscription.id);
-            messages.push(subscription.message);
-        }
+    /// Subscribes to the used entities, and to what tells the component.
+    fn on_missing(&mut self, session: &mut Session, done: &mut Done) -> Result<(), SendError> {
+        self.used.start(session, done)?;
         if !self.loading_asked {
             self.loading_asked = true;
-            let subscription = subscribe_events("component_loaded", session)?;
+            let fields = Fields::from_iter([("event_type".to_owned(), "component_loaded".into())]);
+            let subscription = session.own_subscribe("subscribe_events", fields)?;
             self.loading = Some(subscription.id);
-            messages.push(subscription.message);
+            done.messages.push(subscription.message);
         }
         Ok(())
+    }
+
+    /// Says why the client cannot follow the used entities.
+    fn log_refusal(&self, code: &str) {
+        let version = &self.ha_version;
+        if code == "unknown_command" {
+            error!("Home Assistant {version} is too old: {OLDEST_VERSION} or newer is required");
+        } else {
+            error!("Home Assistant refused the subscription to the used entities: {code}");
+        }
     }
 
     fn renew_configuration(
@@ -377,9 +425,12 @@ impl Component {
     }
 }
 
-fn subscribe_events(event_type: &str, session: &mut Session) -> Result<Outgoing, SendError> {
-    let fields = Fields::from_iter([("event_type".to_owned(), event_type.into())]);
-    session.own_subscribe("subscribe_events", fields)
+/// Ends a subscription of the client itself with Home Assistant. Its answer and its events are
+/// ignored from now on.
+pub(super) fn unsubscribe_events(id: u32, session: &mut Session) -> Result<Message, SendError> {
+    session.own_forget(id);
+    let fields = Fields::from_iter([("subscription".to_owned(), id.into())]);
+    Ok(session.send("unsubscribe_events", fields)?.message)
 }
 
 fn with_data(data: Value) -> Fields {
@@ -424,7 +475,7 @@ fn listed_state(state: Value) -> Option<EntityState> {
     })
 }
 
-/// Reads the event of a changed state. That of a removed entity has the new state `null`.
+/// Reads the event of a changed state, as the component sends it. That of a removed entity has the new state `null`.
 fn change_of(mut event: Value) -> Option<Meaning> {
     let time_fired = event.get("time_fired").and_then(Value::as_str);
     let time_fired = time_fired.and_then(|time| OffsetDateTime::parse(time, &Rfc3339).ok());

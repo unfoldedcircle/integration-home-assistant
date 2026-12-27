@@ -8,7 +8,10 @@ mod common;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use common::{Driver, SWITCH, TOKEN, available_ids, count, refused, switch_on};
+use common::{
+    Driver, INFO, SWITCH, TOKEN, available_ids, command, count, event, handled,
+    hold_missing_component, refused, states, subscribe, switch_on,
+};
 use fake_ha::{Activity, FakeHa};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -347,6 +350,107 @@ async fn a_setup_with_another_server_moves_the_connection() {
     assert_eq!(answer.expect("an answer")["code"], 200);
     second.expect_message("call_service").await;
     assert!(first.messages("call_service").is_empty());
+}
+
+#[tokio::test]
+async fn a_request_for_the_entities_right_after_the_first_setup_has_all_of_them() {
+    let ha = FakeHa::start().await;
+    ha.set_state(SWITCH, "off", json!({}));
+    let driver = new_driver(&ha).await;
+    let mut remote = driver.remote().await;
+    // The driver knows nothing of the entities when the setup is completed.
+    hold_missing_component(&ha);
+    let answer = json!({"url": ha.url(), "token": TOKEN});
+    set_up(&mut remote, answer).await;
+    let request = remote.send_request("get_available_entities", None).await;
+    let request = request.expect("sent");
+    handled(&mut remote).await;
+    assert!(ha.messages("get_states").is_empty());
+    ha.release(INFO);
+    let answer = remote.expect_response(request).await.expect("an answer");
+    assert_eq!(answer["code"], 200, "{answer}");
+    let entities = &answer["msg_data"]["available_entities"];
+    assert_eq!(entities[0]["entity_id"], SWITCH, "{answer}");
+}
+
+#[tokio::test]
+async fn a_setup_with_another_server_leaves_no_entity_of_the_one_before() {
+    let (first, second) = (FakeHa::start().await, FakeHa::start().await);
+    for id in [SWITCH, "switch.first", "switch.unused"] {
+        first.set_state(id, "off", json!({}));
+    }
+    second.set_state(SWITCH, "on", json!({}));
+    second.set_state("switch.second", "off", json!({}));
+    let driver = Driver::start(&first).await;
+    let mut remote = driver.remote().await;
+    available_ids(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH, "switch.first"]).await;
+    assert_eq!(states(&mut remote).await.len(), 2);
+
+    set_up(&mut remote, json!({"url": second.url(), "token": ""})).await;
+    let expected = [(SWITCH.to_owned(), "ON".to_owned())];
+    assert_eq!(states(&mut remote).await, expected);
+    let offered = available_ids(&mut remote).await;
+    assert_eq!(offered, [SWITCH, "switch.second"]);
+}
+
+const LIGHT: &str = "light.desk";
+const NUMBER: &str = "input_number.volume";
+
+/// A Remote that uses a light and a number. Their commands need what Home Assistant gave of them: the
+/// range of the colour temperature, and the value with its step.
+async fn light_and_number(ha: &FakeHa) -> (Driver, TestRemote) {
+    let range = json!({"min_color_temp_kelvin": 2200, "max_color_temp_kelvin": 4000});
+    ha.set_state(LIGHT, "on", range);
+    ha.set_state(NUMBER, "50", json!({"min": 0, "max": 100, "step": 5}));
+    let driver = Driver::start(ha).await;
+    let mut remote = driver.remote().await;
+    available_ids(&mut remote).await;
+    subscribe(&mut remote, &[LIGHT, NUMBER]).await;
+    assert_eq!(states(&mut remote).await.len(), 2);
+    (driver, remote)
+}
+
+/// The next connections get neither the states nor the display list.
+fn read_nothing_from_now_on(ha: &FakeHa) {
+    ha.hold("subscribe_entities");
+    ha.hold("config/entity_registry/list_for_display");
+}
+
+/// The coldest white of the light and a step of the number, on a connection that has read nothing
+/// of them so far.
+async fn commands_use_what_was_known_before(ha: &FakeHa, remote: &mut TestRemote) {
+    let coldest = json!({"entity_type": "light", "entity_id": LIGHT, "cmd_id": "on", "params": {"color_temperature": 0}});
+    let answer = remote.request("entity_command", Some(coldest)).await;
+    assert_eq!(answer.expect("an answer")["code"], 200);
+    let call = ha.expect_message("call_service").await;
+    assert_eq!(call["service_data"]["color_temp_kelvin"], 4000);
+    // Without its value there is nothing to step from.
+    let step = command("number", NUMBER, "increment");
+    let answer = remote.request("entity_command", step).await;
+    assert_eq!(answer.expect("an answer")["code"], 200);
+    assert_eq!(ha.messages("get_states").len(), 1);
+}
+
+#[tokio::test]
+async fn a_repeated_setup_keeps_what_the_commands_need() {
+    let ha = FakeHa::start().await;
+    let (_driver, mut remote) = light_and_number(&ha).await;
+    read_nothing_from_now_on(&ha);
+    // The same Home Assistant again.
+    set_up(&mut remote, json!({"url": ha.url(), "token": ""})).await;
+    commands_use_what_was_known_before(&ha, &mut remote).await;
+}
+
+#[tokio::test]
+async fn a_standby_keeps_what_the_commands_need() {
+    let ha = FakeHa::start().await;
+    let (_driver, mut remote) = light_and_number(&ha).await;
+    read_nothing_from_now_on(&ha);
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    event(&mut remote, "exit_standby").await;
+    commands_use_what_was_known_before(&ha, &mut remote).await;
 }
 
 #[tokio::test]

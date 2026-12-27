@@ -194,8 +194,7 @@ async fn the_time_of_a_position_is_on_the_clock_of_the_driver_also_after_a_stand
     let given = &first["media_position_updated_at"];
     assert_eq!(&states["media_position_updated_at"], given);
 
-    // The event of another entity tells the difference as well.
-    ha.set_state("sensor.other", "1", json!({}));
+    // The change has the time at which it happened.
     let second = playing(10.0, 0.1);
     ha.set_state(PLAYER, "playing", second.clone());
     let changed = change(&mut remote).await;
@@ -217,6 +216,38 @@ async fn the_time_of_a_position_is_on_the_clock_of_the_driver_also_after_a_stand
     let states = attributes(&mut remote).await;
     let age = now() - unix_time(&states["media_position_updated_at"]);
     assert!((2.5..5.0).contains(&age), "{age}");
+}
+
+#[tokio::test]
+async fn the_clock_is_learned_from_a_change_of_any_used_entity_and_not_from_first_states() {
+    let ha = FakeHa::start().await;
+    ha.set_clock_offset(-3600);
+    ha.set_state("sensor.other", "1", json!({}));
+    let time = updated_at(3600.0 + 20.0);
+    let playing = json!({"media_position": 10, "media_position_updated_at": time});
+    let (_driver, mut remote) = start(&ha, "playing", playing).await;
+    // A new subscription has every state again, and none of them has a time.
+    subscribe(&mut remote, &["sensor.other"]).await;
+    let states = attributes(&mut remote).await;
+    assert_eq!(states["media_position_updated_at"], time);
+    assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
+
+    ha.set_state("sensor.other", "2", json!({}));
+    let changed = remote.expect_event("entity_change").await;
+    assert_eq!(
+        changed.expect("a change")["msg_data"]["entity_id"],
+        "sensor.other"
+    );
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    event(&mut remote, "exit_standby").await;
+    let answer = remote.request("get_entity_states", None).await;
+    let answer = answer.expect("an answer");
+    let states = answer["msg_data"].as_array().expect("a list");
+    let player = states.iter().find(|entity| entity["entity_id"] == PLAYER);
+    let converted = &player.expect("the player")["attributes"]["media_position_updated_at"];
+    let age = now() - unix_time(converted);
+    assert!((19.5..25.0).contains(&age), "{age}");
 }
 
 /// Some integrations give no time. A Remote would not know from when to count.

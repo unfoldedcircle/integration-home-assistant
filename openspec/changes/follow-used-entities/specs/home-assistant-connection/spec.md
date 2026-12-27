@@ -52,8 +52,7 @@ When the used entities change on a connection without the component, the driver 
 ### Requirement: The first event of the own subscription has the states
 
 The first event of a `subscribe_entities` request holds in `event.a` one member for each entity: its name is the entity identifier, `s` is the state and `a` are the attributes. The driver SHALL take them as the
-current states of the followed entities, and a named entity that is missing as one that Home Assistant does not have. When the event has not come 60 seconds after the request, the driver SHALL end the
-subscription and send it again.
+current states of the followed entities, and a named entity that is missing as one that Home Assistant does not have.
 
 #### Scenario: States of two entities
 
@@ -138,11 +137,17 @@ component, and SHALL NOT offer them because of the subscription.
 - **WHEN** a Remote that uses only `media_player.living_room` connects
 - **THEN** the driver sends one `subscribe_entities` with the living room, and one with the kitchen and the bedroom
 
+#### Scenario: Used player that Home Assistant gets while it starts
+
+- **GIVEN** Home Assistant without the component, which has the three players in its entity registry and no state of them yet, and a Remote that uses only `media_player.living_room`
+- **WHEN** Home Assistant gets the states of the players
+- **THEN** the driver sends `subscribe_entities` with the kitchen and the bedroom
+
 ### Requirement: The states do not wait for changed display information
 
 Without the component the driver SHALL read the display information once after each connection, and for each request of a Remote for the available entities
-before it answers. The states of a connection SHALL NOT wait for it: until it is read, the one read last from this Home Assistant SHALL be used. When what was read is not what was used, the driver
-SHALL send its subscription again.
+before it answers. The states of a connection SHALL NOT wait for it: until it is read, the one read last SHALL be used. When what was read is not what was used, the driver
+SHALL send its subscription again. After a changed language of the Remote it SHALL do so with the next request, as `sensor-entity` defines.
 
 #### Scenario: Wake-up
 
