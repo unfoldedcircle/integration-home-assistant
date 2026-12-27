@@ -154,20 +154,21 @@ impl Component {
 
     /// When [`repeat`](Self::repeat) has something to do.
     pub fn deadline(&self) -> Option<Instant> {
-        self.due.into_iter().chain(self.used.deadline()).min()
+        self.due
     }
 
-    /// Asks again if it is time, for the component or for the first states of the used entities.
-    /// Requests for the component for another reason, such as the one before a states request,
-    /// neither move the next repeat nor count as one.
-    pub fn repeat(&mut self, session: &mut Session, now: Instant) -> Result<Done, SendError> {
-        let mut done = Done::default();
-        self.used.repeat(session, now, &mut done)?;
-        if self.due.is_some_and(|due| due <= now) {
-            self.wait_for_next(now);
-            done.messages.extend(self.ask(session)?);
+    /// Asks again if it is time. Requests for another reason, such as the one before a states
+    /// request, neither move the next repeat nor count as one.
+    pub fn repeat(
+        &mut self,
+        session: &mut Session,
+        now: Instant,
+    ) -> Result<Vec<Message>, SendError> {
+        if self.due.is_none_or(|due| now < due) {
+            return Ok(Vec::new());
         }
-        Ok(done)
+        self.wait_for_next(now);
+        self.ask(session)
     }
 
     fn wait_for_next(&mut self, now: Instant) {
@@ -231,10 +232,9 @@ impl Component {
         &mut self,
         entities: UsedEntities,
         session: &mut Session,
-        now: Instant,
     ) -> Result<Done, SendError> {
         let mut done = Done::default();
-        self.used.set(&entities, session, now, &mut done)?;
+        self.used.set(&entities, session, &mut done)?;
         self.entities = entities.entities;
         if self.found {
             self.renew_configuration(session, &mut done.messages)?;
@@ -244,9 +244,9 @@ impl Component {
     }
 
     /// Asks for the first states of the used entities again, if the client follows them itself.
-    pub fn resubscribe(&mut self, session: &mut Session, now: Instant) -> Result<Done, SendError> {
+    pub fn resubscribe(&mut self, session: &mut Session) -> Result<Done, SendError> {
         let mut done = Done::default();
-        self.used.resubscribe(session, now, &mut done)?;
+        self.used.resubscribe(session, &mut done)?;
         Ok(done)
     }
 
@@ -256,12 +256,11 @@ impl Component {
         id: u32,
         outcome: Result<Value, RequestError>,
         session: &mut Session,
-        now: Instant,
     ) -> Result<Done, SendError> {
         let mut done = Done::default();
         if self.used.is(id) {
             match outcome {
-                Ok(_) => self.used.on_confirmed(session, now, &mut done)?,
+                Ok(_) => self.used.on_confirmed(session, &mut done)?,
                 Err(error) => {
                     self.log_refusal(code_of(&error));
                     let fault = Meaning::Fault(ProtocolError::SubscriptionRefused);
@@ -277,7 +276,7 @@ impl Component {
                 Ok(_) => self.on_found(session, &mut done)?,
                 Err(error) => {
                     debug!("The component is not found: {}", code_of(&error));
-                    self.on_missing(session, now, &mut done)?;
+                    self.on_missing(session, &mut done)?;
                 }
             }
             return Ok(done);
@@ -357,13 +356,8 @@ impl Component {
     }
 
     /// Subscribes to the used entities, and to what tells the component.
-    fn on_missing(
-        &mut self,
-        session: &mut Session,
-        now: Instant,
-        done: &mut Done,
-    ) -> Result<(), SendError> {
-        self.used.start(session, now, done)?;
+    fn on_missing(&mut self, session: &mut Session, done: &mut Done) -> Result<(), SendError> {
+        self.used.start(session, done)?;
         if !self.loading_asked {
             self.loading_asked = true;
             let fields = Fields::from_iter([("event_type".to_owned(), "component_loaded".into())]);

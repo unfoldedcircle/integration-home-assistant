@@ -44,7 +44,6 @@ use waiting::Waiting;
 const NAME_WAIT: Duration = Duration::from_secs(1);
 
 /// How long the first list of the component may take on a connection. Then it is asked for again.
-/// Without the component, the client asks again for the first states itself.
 const FIRST_LIST_LIMIT: Duration = Duration::from_secs(60);
 
 /// How long the display information that the first states of a connection waited for also counts for

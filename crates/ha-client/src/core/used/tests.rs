@@ -585,59 +585,6 @@ fn a_refusal_of_an_ended_subscription_is_ignored() {
     assert_eq!(run.did(), []);
 }
 
-/// The messages about entities that were sent during this time.
-fn sent_within(run: &mut Run, seconds: u64) -> Vec<Value> {
-    run.wait(secs(seconds));
-    let mut sent = run.sent();
-    sent.retain(|message| message["type"] != "unfoldedcircle/info");
-    sent
-}
-
-#[test]
-fn a_subscription_without_first_states_is_sent_again_after_a_minute() {
-    for (mut run, ready) in [
-        (asked(only(&[KITCHEN])), &[READY][..]),
-        (confirmed(only(&[KITCHEN])), &[]),
-    ] {
-        assert_eq!(sent_within(&mut run, 59), Vec::<Value>::new());
-        let sent = sent_within(&mut run, 1);
-        // The request for the component was repeated three times.
-        assert_eq!(sent, [unsubscribe(7, 2), subscribe(8, &[KITCHEN])]);
-
-        run.accept(2);
-        run.event(2, added(KITCHEN, "late"));
-        assert_eq!(run.did(), []);
-        run.accept(8);
-        assert_eq!(run.events(), ready);
-        run.event(8, added(KITCHEN, "on"));
-        assert_eq!(run.events(), [first(0, &[state(KITCHEN, "on")], &[])]);
-        assert_eq!(sent_within(&mut run, 600), Vec::<Value>::new());
-    }
-}
-
-#[test]
-fn a_silent_home_assistant_is_asked_once_a_minute() {
-    let mut run = asked(only(&[KITCHEN]));
-    let sent = sent_within(&mut run, 600);
-    let subscriptions = sent.iter().filter(|m| m["type"] == "subscribe_entities");
-    assert_eq!(subscriptions.count(), 10);
-    assert_eq!(sent.len(), 20);
-}
-
-#[test]
-fn a_set_that_waits_for_the_answer_is_sent_after_a_minute_without_one() {
-    let mut run = asked(only(&[KITCHEN]));
-    set(&mut run, only(&[LAMP]));
-    let sent = sent_within(&mut run, 60);
-    assert_eq!(sent, [unsubscribe(7, 2), subscribe(8, &[LAMP])]);
-
-    // Without a used entity, the connection has nothing to wait for any more.
-    let mut run = asked(only(&[KITCHEN]));
-    set(&mut run, only(&[]));
-    run.wait(secs(60));
-    assert_eq!(run.events(), [READY, first(1, &[], &[])]);
-}
-
 #[test]
 fn the_list_of_all_states_leaves_the_subscription_as_it_is() {
     let mut run = following(only(&[KITCHEN]));

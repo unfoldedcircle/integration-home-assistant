@@ -163,7 +163,7 @@ there. A Remote sees the entities as available two answers earlier, with the sta
 |---|---|---|
 | Identifiers in `entity_ids` | None in the driver: what the Remotes use | Home Assistant takes messages up to 4 MB, which is about 100,000 identifiers |
 | Kept last states in the core | One for each followed entity; all entities for a Remote that subscribed to all | No limit. With all entities it is the size of the first event, 168 kB of JSON for 656 entities |
-| Wait for the first event | 60 seconds, as for the first list today | The subscription is ended and sent again |
+| Wait for the first event | None of its own: the heartbeat ends a connection that is dead | A request of a Remote is answered after its 5 seconds |
 | Wait of a Remote for its answer | 5 seconds, by the SDK | The answer has what the registry has, and the changes follow |
 | Subscriptions that are replaced | One after the other; a set that changes meanwhile is sent after the answer to the one before | Nothing is dropped: the last set counts |
 | Followed players | 200, as today | The first 200 by identifier, one warning |
@@ -175,7 +175,8 @@ there. A Remote sees the entities as available two answers earlier, with the sta
 
 Failure Mode Analysis:
 
-- [The first event does not come] → After 60 seconds the subscription is sent again. The heartbeat ends a connection that is dead.
+- [The first event does not come] → The heartbeat ends a connection that is dead, and the next one subscribes again. The subscription is not sent again on a connection that lives: Home Assistant sends the
+  first event with the answer.
 - [A used entity changes between `unsubscribe_events` and the new subscription] → The first event of the new one has its state.
 - [A Remote sends its subscriptions in several messages after a wake-up] → Each one replaces the subscription. The states come again with each; they are a few kB. Only what is different is sent to a Remote.
 - [Home Assistant is still starting, and a used entity is not there yet] → It is missing in the first event and is removed, as with `get_states` today. It comes with an `a` event when it is there, and is offered again.

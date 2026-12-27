@@ -52,8 +52,7 @@ When the used entities change on a connection without the component, the driver 
 ### Requirement: The first event of the own subscription has the states
 
 The first event of a `subscribe_entities` request holds in `event.a` one member for each entity: its name is the entity identifier, `s` is the state and `a` are the attributes. The driver SHALL take them as the
-current states of the followed entities, and a named entity that is missing as one that Home Assistant does not have. When the event has not come 60 seconds after the request, the driver SHALL end the
-subscription and send it again.
+current states of the followed entities, and a named entity that is missing as one that Home Assistant does not have.
 
 #### Scenario: States of two entities
 

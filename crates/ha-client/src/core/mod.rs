@@ -289,8 +289,8 @@ impl Machine {
     fn tick(&mut self, now: Instant, out: &mut Vec<Output>) {
         self.link(link::Input::Tick, now, out);
         if !self.has_ended() {
-            let done = self.component.repeat(&mut self.session, now);
-            self.settle(done, now, out);
+            let messages = self.component.repeat(&mut self.session, now);
+            self.send_own(messages, now, out);
         }
     }
 
@@ -343,7 +343,7 @@ impl Machine {
                     return self.resolve(id, outcome, out);
                 }
                 let component = &mut self.component;
-                let done = component.on_result(id, outcome, &mut self.session, now);
+                let done = component.on_result(id, outcome, &mut self.session);
                 self.settle(done, now, out);
             }
             Received::Event { id, event } => {
@@ -515,12 +515,12 @@ impl Machine {
             }
             Command::SetRemoteName(name) => component.set_remote_name(name, session)?,
             Command::SetSubscribedEntities(entities) => {
-                let done = component.set_entities(entities, session, now)?;
+                let done = component.set_entities(entities, session)?;
                 self.settle(Ok(done), now, out);
                 return Ok(Reply::Now(self.component.revision().into_value()));
             }
             Command::Resubscribe => {
-                let done = component.resubscribe(session, now)?;
+                let done = component.resubscribe(session)?;
                 self.settle(Ok(done), now, out);
                 return Ok(Reply::Now(self.component.revision().into_value()));
             }

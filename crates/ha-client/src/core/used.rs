@@ -9,17 +9,13 @@
 //! is sent after the answer, and only the last one counts.
 
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use tracing::{debug, warn};
+use tracing::debug;
 
 use super::component::{Done, Meaning, unsubscribe_events};
 use super::protocol::{Fields, SendError, Session};
 use super::short::ShortStates;
-
-/// How long the first states of a subscription may take. Then it is ended and sent again.
-const FIRST_STATES_LIMIT: Duration = Duration::from_secs(60);
 
 /// The entities the Remotes use.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -115,8 +111,8 @@ struct Subscription {
     named: Named,
     /// Whether Home Assistant has confirmed it.
     confirmed: bool,
-    /// When it was made, until its first states have come.
-    awaited: Option<Instant>,
+    /// Whether its first states are still to come.
+    awaited: bool,
     states: ShortStates,
 }
 
@@ -151,17 +147,12 @@ impl UsedStates {
     }
 
     /// The component is not found: subscribes, unless that was done before.
-    pub fn start(
-        &mut self,
-        session: &mut Session,
-        now: Instant,
-        done: &mut Done,
-    ) -> Result<(), SendError> {
+    pub fn start(&mut self, session: &mut Session, done: &mut Done) -> Result<(), SendError> {
         if self.active {
             return Ok(());
         }
         self.active = true;
-        self.renew(session, now, done)
+        self.renew(session, done)
     }
 
     /// The component is found: ends the subscription, for good.
@@ -175,7 +166,6 @@ impl UsedStates {
         &mut self,
         used: &UsedEntities,
         session: &mut Session,
-        now: Instant,
         done: &mut Done,
     ) -> Result<(), SendError> {
         let wanted = Named::of(used);
@@ -188,30 +178,24 @@ impl UsedStates {
         if !self.active || waits {
             return Ok(());
         }
-        self.renew(session, now, done)
+        self.renew(session, done)
     }
 
     /// Subscribes again to the same entities. If first states are still to come, they are what is
     /// asked for, and nothing is sent.
-    pub fn resubscribe(
-        &mut self,
-        session: &mut Session,
-        now: Instant,
-        done: &mut Done,
-    ) -> Result<(), SendError> {
+    pub fn resubscribe(&mut self, session: &mut Session, done: &mut Done) -> Result<(), SendError> {
         let own = self.subscription.as_ref();
-        if own.is_none_or(|own| own.awaited.is_some()) {
+        if own.is_none_or(|own| own.awaited) {
             return Ok(());
         }
         self.revision = self.revision.next();
-        self.renew(session, now, done)
+        self.renew(session, done)
     }
 
     /// Home Assistant has confirmed the subscription.
     pub fn on_confirmed(
         &mut self,
         session: &mut Session,
-        now: Instant,
         done: &mut Done,
     ) -> Result<(), SendError> {
         let Some(own) = &mut self.subscription else {
@@ -222,7 +206,7 @@ impl UsedStates {
         if own.named == self.wanted {
             return Ok(());
         }
-        self.renew(session, now, done)
+        self.renew(session, done)
     }
 
     /// Takes an event of the subscription.
@@ -232,7 +216,7 @@ impl UsedStates {
             return;
         };
         let told = own.states.take(event);
-        if own.awaited.is_none() {
+        if !own.awaited {
             let changed = told.changed.into_iter().map(|change| Meaning::Changed {
                 entity: change.entity,
                 time_fired: change.time_fired,
@@ -241,7 +225,7 @@ impl UsedStates {
             let removed = told.removed.into_iter().map(Meaning::Removed);
             done.meanings.extend(removed);
         } else if told.first {
-            own.awaited = None;
+            own.awaited = false;
             let states = told.changed.into_iter().map(|change| change.entity);
             let missing = match &own.named {
                 Named::Only(ids) => {
@@ -259,33 +243,8 @@ impl UsedStates {
         }
     }
 
-    /// When [`repeat`](Self::repeat) has something to do.
-    pub fn deadline(&self) -> Option<Instant> {
-        let awaited = self.subscription.as_ref()?.awaited?;
-        awaited.checked_add(FIRST_STATES_LIMIT)
-    }
-
-    /// Subscribes again if the first states have not come in time.
-    pub fn repeat(
-        &mut self,
-        session: &mut Session,
-        now: Instant,
-        done: &mut Done,
-    ) -> Result<(), SendError> {
-        if self.deadline().is_none_or(|due| now < due) {
-            return Ok(());
-        }
-        warn!("Home Assistant has not sent the states of the used entities, asking again");
-        self.renew(session, now, done)
-    }
-
     /// Ends the subscription there is, and makes the one that is wanted now.
-    fn renew(
-        &mut self,
-        session: &mut Session,
-        now: Instant,
-        done: &mut Done,
-    ) -> Result<(), SendError> {
+    fn renew(&mut self, session: &mut Session, done: &mut Done) -> Result<(), SendError> {
         self.end(session, done)?;
         let mut fields = Fields::new();
         match &self.wanted {
@@ -312,7 +271,7 @@ impl UsedStates {
             id: request.id,
             named: self.wanted.clone(),
             confirmed: false,
-            awaited: Some(now),
+            awaited: true,
             states: ShortStates::default(),
         });
         Ok(())
