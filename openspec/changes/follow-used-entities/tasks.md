@@ -5,18 +5,18 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 ## 1. Gates
 
 - [x] 1.1 **Gate:** the changes `entity-catalog`, `entities-values` and `speaker-groups` are archived. `openspec validate follow-used-entities --strict` then reports no delta that an archive would refuse.
-- [ ] 1.2 **Gate:** the SDK has a list of entities for a part of a hub that makes it loaded, and a refresh for a request that waited for the load (design, "What the SDK does not provide"). The issue is [#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253), P17 in section 5 of `docs/sdk-migration/PLAN.md`. Open: `Cargo.toml` with the new revision of both crates.
+- [x] 1.2 **Gate:** the SDK has a list of entities for a part of a hub that makes it loaded, and a refresh for a request that waited for the load (design, "What the SDK provides, and what it does not"). [#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253), P17 in section 5 of `docs/sdk-migration/PLAN.md`. `Cargo.toml` has the revision `e04c7f8` of both crates.
 - [x] 1.3 FU-1, FU-2 and FU-3 of the design are decided.
 
 ## 2. Client (`crates/ha-client`)
 
-- [ ] 2.1 The reader of the short form, with the kept last states (D2). Unit tests: a first event; changed, new and removed attributes; a state alone; an `a` event later; `r`; a change of an entity that is not known; `lu` and `lc` as the time; a first event without a time.
-- [ ] 2.2 The own subscription in the core (D1): `subscribe_entities` in the place of `state_changed`, replaced when the set changes, none for an empty set, without `entity_ids` for all, ended when the component is found. Unit tests: each of these; an event of an ended subscription; a set that changes before the answer; a refused subscription closes with 1007, and `unknown_command` names the versions (D7); no first event within 60 seconds.
+- [x] 2.1 The reader of the short form, with the kept last states (D2). Unit tests: a first event; changed, new and removed attributes; a state alone; an `a` event later; `r`; a change of an entity that is not known; `lu` and `lc` as the time; a first event without a time.
+- [ ] 2.2 The own subscription in the core (D1): `subscribe_entities` in the place of `state_changed`, replaced when the set changes, none for an empty set, without `entity_ids` for all, ended when the component is found. Unit tests: each of these; an event of an ended subscription; a set that changes before the answer; a refused subscription closes with 1007, and `unknown_command` names the versions (D7); no first event within 60 seconds; the voice assistant among the used entities is not named and not missing, and alone it gives no subscription.
 - [ ] 2.3 The events of the client: the first states with the named entities that are missing; whether a Remote is subscribed to all. The connection tests against `fake-ha`.
 
 ## 3. Simulated Home Assistant (`crates/fake-ha`)
 
-- [ ] 3.1 `subscribe_entities` as Home Assistant has it: all entities for no or an empty `entity_ids`, `a` for a named entity that is added later, `r`, `lc` and `lu`. The requests it got can be counted by type. Tests of its messages.
+- [x] 3.1 `subscribe_entities` as Home Assistant has it: all entities for no or an empty `entity_ids`, `a` for a named entity that is added later, `r`, `lc` and `lu`. The requests it got can be counted by type. Tests of its messages.
 
 ## 4. Catalog and connection (`crates/intg-hass`)
 
@@ -29,7 +29,7 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 
 ## 5. Verification
 
-- [ ] 5.1 Tests with the simulated Remote, without the component: a wake-up sends no `get_states` and gives the states of the used entities; a used entity removed during the standby; a new used entity gets its current state; a request for the available entities right after a setup, and while connecting; an entity added to Home Assistant; an empty state; the component found later; a Remote subscribed to all; a command right after `auth_ok`, before the answer about the component, with and without it.
+- [ ] 5.1 Tests with the simulated Remote, without the component: a wake-up sends no `get_states` and gives the states of the used entities; a used entity removed during the standby; a new used entity gets its current state; a request for the available entities right after a setup, and while connecting; an entity added to Home Assistant; an empty state; the component found later; a Remote subscribed to all; a command right after `auth_ok`, before the answer about the component, with and without it; a Remote that uses the voice assistant with other entities, and alone.
 - [ ] 5.2 With the component: the messages are the same as before this change, except that a command can come before the answer about the component.
 - [ ] 5.3 `CHANGELOG.md` (changed, with the required Home Assistant version as breaking), the README ("Home Assistant requirements": 2022.4, and the note on very large installations), `docs/sdk-migration/DIFFERENCES.md` and the progress in `docs/sdk-migration/PLAN.md`.
 

@@ -11,8 +11,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::pin::Pin;
 use std::time::Duration;
 
-use ha_client::{EntityState, Fields, HaClient, Key, RequestError, Update};
-use serde_json::Value;
+use ha_client::{
+    EntityState, Fields, HaClient, Key, RequestError, ShortEvent, ShortStates, Update,
+};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
@@ -182,50 +183,7 @@ struct Following {
     key: Key,
     players: Vec<String>,
     /// Their last states: an event has only what is different.
-    states: HashMap<String, EntityState>,
-}
-
-/// Reads an event in its short form: `a` has whole states, `c` what has changed with `+` and `-`,
-/// and `r` the entities that are gone. Returns the new states, and the identifiers of those gone.
-fn read_short(
-    known: &mut HashMap<String, EntityState>,
-    event: &Value,
-) -> (Vec<EntityState>, Vec<String>) {
-    let mut touched = BTreeSet::new();
-    for (id, state) in event["a"].as_object().into_iter().flatten() {
-        let new = EntityState {
-            entity_id: id.clone(),
-            state: state["s"].as_str().unwrap_or_default().to_owned(),
-            attributes: state["a"].as_object().cloned().unwrap_or_default(),
-        };
-        known.insert(id.clone(), new);
-        touched.insert(id);
-    }
-    for (id, change) in event["c"].as_object().into_iter().flatten() {
-        let Some(entity) = known.get_mut(id) else {
-            continue;
-        };
-        let (new, gone) = (&change["+"], &change["-"]);
-        if let Some(state) = new["s"].as_str() {
-            state.clone_into(&mut entity.state);
-        }
-        let attributes = new["a"].as_object().cloned().unwrap_or_default();
-        entity.attributes.extend(attributes);
-        for name in gone["a"].as_array().into_iter().flatten() {
-            entity.attributes.remove(name.as_str().unwrap_or_default());
-        }
-        touched.insert(id);
-    }
-    let states = touched.into_iter().filter_map(|id| known.get(id));
-    let states = states.cloned().collect();
-    let gone = event["r"].as_array().into_iter().flatten();
-    let gone: Vec<String> = gone
-        .filter_map(|id| Some(id.as_str()?.to_owned()))
-        .collect();
-    for id in &gone {
-        known.remove(id);
-    }
-    (states, gone)
+    states: ShortStates,
 }
 
 /// The connection cannot go on: the driver stops, or the client does.
@@ -609,7 +567,7 @@ impl<'a> Catalog<'a> {
         self.following = Some(Following {
             key,
             players,
-            states: HashMap::new(),
+            states: ShortStates::default(),
         });
         let sent = self
             .client
@@ -629,11 +587,14 @@ impl<'a> Catalog<'a> {
                 warn!(%error, "the media players no Remote uses are not known for groups");
             }
             Update::Event(event) => {
-                let (states, gone) = read_short(&mut following.states, event);
+                let ShortEvent {
+                    changed, removed, ..
+                } = following.states.take(event);
+                let states: Vec<_> = changed.into_iter().map(|change| change.entity).collect();
                 self.commands.learn_players(&states);
-                if !gone.is_empty() {
+                if !removed.is_empty() {
                     self.commands
-                        .retain(|id| !gone.iter().any(|gone| gone == id));
+                        .retain(|id| !removed.iter().any(|removed| removed == id));
                 }
                 self.report_groups().await?;
             }
@@ -671,8 +632,6 @@ fn ended(error: RequestError) -> Result<(), ConnectError> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     fn view(name: &str, used: &[&str], everything: bool) -> RemoteView {
@@ -688,40 +647,6 @@ mod tests {
     fn a_request_names_the_used_entities_unless_a_remote_uses_none() {
         assert_eq!(view("a", &["switch.a"], false).asked(), ["switch.a"]);
         assert_eq!(view("a", &["switch.a"], true).asked(), [""; 0]);
-    }
-
-    #[test]
-    fn a_followed_player_is_read_from_what_is_different() {
-        let mut known = HashMap::new();
-        let player = |state: &str, attributes: Value| EntityState {
-            entity_id: "media_player.a".into(),
-            state: state.into(),
-            attributes: attributes.as_object().expect("an object").clone(),
-        };
-        let mut read = |event: Value| read_short(&mut known, &event);
-        let first =
-            json!({"a": {"media_player.a": {"s": "playing", "a": {"volume_level": 0.4, "x": 1}}}});
-        let expected = player("playing", json!({"volume_level": 0.4, "x": 1}));
-        assert_eq!(read(first), (vec![expected], vec![]));
-        let change = json!({"c": {
-            "media_player.a": {"+": {"a": {"volume_level": 0.2}, "lu": 1.5}, "-": {"a": ["x"]}},
-            "media_player.unknown": {"+": {"s": "on"}},
-        }});
-        let expected = player("playing", json!({"volume_level": 0.2}));
-        assert_eq!(read(change), (vec![expected], vec![]));
-        let change = json!({"c": {"media_player.a": {"+": {"s": "idle"}}}});
-        let expected = player("idle", json!({"volume_level": 0.2}));
-        assert_eq!(read(change), (vec![expected], vec![]));
-        let gone = json!({"r": ["media_player.a"]});
-        assert_eq!(read(gone), (vec![], vec!["media_player.a".to_owned()]));
-        // A form that is not known says nothing.
-        for odd in [
-            json!(null),
-            json!({"a": [], "c": 5, "r": {}}),
-            json!({"c": {"media_player.a": 1}}),
-        ] {
-            assert_eq!(read(odd), (vec![], vec![]));
-        }
     }
 
     #[test]

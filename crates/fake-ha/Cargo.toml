@@ -13,13 +13,12 @@ publish.workspace = true
 futures-util = { workspace = true, features = ["sink", "std"] }
 rcgen = { workspace = true, features = ["aws_lc_rs"] }
 serde_json = { workspace = true }
-time = { workspace = true, features = ["macros", "formatting", "std"] }
+time = { workspace = true, features = ["macros", "formatting", "parsing", "std"] }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-rustls = { workspace = true, features = ["aws_lc_rs", "tls12"] }
 tokio-tungstenite = { workspace = true, features = ["handshake"] }
 
 [dev-dependencies]
-time = { workspace = true, features = ["parsing"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 ucr-integration-testing = { workspace = true }
 # The released driver, for tests/legacy_driver.rs. Goes with crates/legacy at the cutover, and with it

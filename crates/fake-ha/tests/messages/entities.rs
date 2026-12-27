@@ -253,6 +253,130 @@ async fn followed_entities_come_in_their_short_form() {
 }
 
 #[tokio::test]
+async fn the_short_form_of_no_named_entities_has_all() {
+    let ha = FakeHa::start().await;
+    ha.set_state("light.a", "on", json!({}));
+    ha.set_state("light.b", "on", json!({}));
+    let mut client = Client::connect(&ha).await;
+    for members in [json!({}), json!({"entity_ids": []})] {
+        let id = client.ask("subscribe_entities", members).await;
+        assert_eq!(client.next().await, result_of(id, &Value::Null));
+        let first = client.event(id).await;
+        assert_eq!(first["a"].as_object().map(serde_json::Map::len), Some(2));
+        let end = json!({"subscription": id});
+        client.request("unsubscribe_events", end).await;
+    }
+    assert_eq!(ha.messages("subscribe_entities").len(), 2);
+
+    let id = client.ask("subscribe_entities", json!({})).await;
+    assert_eq!(client.next().await, result_of(id, &Value::Null));
+    client.event(id).await;
+    ha.set_state("light.c", "on", json!({}));
+    assert_eq!(client.event(id).await["a"]["light.c"]["s"], "on");
+}
+
+#[tokio::test]
+async fn an_identifier_that_is_none_refuses_the_subscription() {
+    let ha = FakeHa::start().await;
+    ha.set_state("light.a", "on", json!({}));
+    let mut client = Client::connect(&ha).await;
+    let odd = [
+        "assist",
+        "",
+        ".a",
+        "light.",
+        "a.b.c",
+        "_light.a",
+        "light_.a",
+        "light._a",
+        "light.a_",
+        "light.a__b",
+        "li__ght.a",
+        "light.a-b",
+        "light.a b",
+        " light.a",
+        "light.\u{e4}",
+    ];
+    for id in odd {
+        let members = json!({"entity_ids": ["light.a", id]});
+        let (code, text) = client.refused("subscribe_entities", members).await;
+        assert_eq!(code, "invalid_format", "{id:?}");
+        assert!(text.contains("entity_ids"), "{text}");
+    }
+    let members = json!({"entity_ids": "light.a,assist"});
+    let (code, _) = client.refused("subscribe_entities", members).await;
+    assert_eq!(code, "invalid_format");
+    // Nothing is subscribed.
+    ha.set_state("light.a", "off", json!({}));
+    client.nothing_more().await;
+}
+
+#[tokio::test]
+async fn the_identifiers_of_a_subscription_are_lowercased() {
+    let ha = FakeHa::start().await;
+    let ids = ["light.a", "1.2", "a_b.c_d_1"];
+    for id in ids {
+        ha.set_state(id, "on", json!({}));
+    }
+    let mut client = Client::connect(&ha).await;
+    let lists = [
+        json!(["LIGHT.A", "1.2", "A_b.C_d_1"]),
+        json!("Light.A, 1.2 ,a_b.c_d_1"),
+    ];
+    for list in lists {
+        let members = json!({"entity_ids": list});
+        let id = client.ask("subscribe_entities", members).await;
+        assert_eq!(client.next().await, result_of(id, &Value::Null));
+        let first = client.event(id).await;
+        assert_eq!(first["a"].as_object().map(serde_json::Map::len), Some(3));
+        ha.set_state("light.a", "off", json!({}));
+        assert_eq!(client.event(id).await["c"]["light.a"]["+"]["s"], "off");
+        ha.set_state("light.a", "on", json!({}));
+        client.event(id).await;
+        let end = json!({"subscription": id});
+        client.request("unsubscribe_events", end).await;
+    }
+}
+
+#[tokio::test]
+async fn the_short_form_has_one_time_of_a_change() {
+    let ha = FakeHa::start().await;
+    ha.set_clock_offset(3600);
+    ha.set_state("light.a", "on", json!({}));
+    let mut client = Client::connect(&ha).await;
+    let only = json!({"entity_ids": ["light.a", "light.b"]});
+    let id = client.ask("subscribe_entities", only.clone()).await;
+    assert_eq!(client.next().await, result_of(id, &Value::Null));
+    let state = client.event(id).await["a"]["light.a"].clone();
+    let changed = state["lc"].as_f64().expect("a number");
+    let now = (OffsetDateTime::now_utc() - OffsetDateTime::UNIX_EPOCH).as_seconds_f64();
+    assert!((changed - now - 3600.0).abs() < 60.0, "{changed} at {now}");
+    assert_eq!(state.get("lu"), None);
+
+    // Only an attribute: the state has not changed.
+    ha.set_state("light.a", "on", json!({"brightness": 80}));
+    let change = client.event(id).await["c"]["light.a"]["+"].clone();
+    let updated = change["lu"].as_f64().expect("a number");
+    assert!(updated > changed);
+    assert_eq!(change.get("lc"), None);
+    ha.set_state("light.a", "off", json!({"brightness": 80}));
+    let change = client.event(id).await["c"]["light.a"]["+"].clone();
+    assert!(change["lc"].as_f64().expect("a number") > updated);
+    assert_eq!(change.get("lu"), None);
+    ha.set_state("light.b", "on", json!({}));
+    let added = client.event(id).await["a"]["light.b"].clone();
+    assert!(added["lc"].is_f64());
+
+    // A state that was updated after its last change has both.
+    ha.set_state("light.a", "off", json!({"brightness": 90}));
+    client.event(id).await;
+    let again = client.ask("subscribe_entities", only).await;
+    assert_eq!(client.next().await, result_of(again, &Value::Null));
+    let state = client.event(again).await["a"]["light.a"].clone();
+    assert!(state["lu"].as_f64() > state["lc"].as_f64());
+}
+
+#[tokio::test]
 async fn players_join_leave_and_take_over_a_playback() {
     let ha = FakeHa::start().await;
     ha.simulate_players();
