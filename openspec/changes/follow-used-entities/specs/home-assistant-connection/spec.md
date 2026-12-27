@@ -26,6 +26,18 @@ close the connection with the close code 1007.
 - **WHEN** the request `unfoldedcircle/info` has failed on a new connection
 - **THEN** the driver sends no `subscribe_entities` and no `subscribe_events` for `state_changed`
 
+### Requirement: The own subscription names only identifiers of Home Assistant
+
+A used entity can have an identifier that is not one of Home Assistant, such as `assist`, the voice assistant of the driver. The driver SHALL name in `entity_ids` only identifiers in the form of Home
+Assistant, since one other identifier refuses the whole request. It SHALL NOT take one that it does not name as missing. When no used identifier is left to name, it SHALL do as when no Remote uses an
+entity.
+
+#### Scenario: Remote with the voice assistant
+
+- **GIVEN** a Remote that uses `light.kitchen` and the voice assistant
+- **WHEN** the request `unfoldedcircle/info` has failed on a new connection
+- **THEN** the driver sends `{"id": <n>, "type": "subscribe_entities", "entity_ids": ["light.kitchen"]}`, and the voice assistant is not taken as removed
+
 ### Requirement: A changed set of used entities replaces the own subscription
 
 When the used entities change on a connection without the component, the driver SHALL send `unsubscribe_events` with `subscription` set to the `id` of its `subscribe_entities` request, and then a new

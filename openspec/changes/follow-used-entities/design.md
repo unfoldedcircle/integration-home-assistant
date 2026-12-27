@@ -47,14 +47,15 @@ Read in the source of Home Assistant (`dev`, `websocket_api/commands.py` and `me
 The registry keeps the entities over a disconnect. A hub is *loaded* from `EntityList::replace_all` until its connection ends (`ucr-integration` at `2803f5f`, `engine/core.rs:1025`). While it is not loaded,
 a request of a Remote for the entities or their states waits. While it is loaded, the SDK calls the refresh function of the driver before it answers (`core.rs:2657`).
 
-Two things are missing, and are asked of the SDK as one request (gate, task 1.2). A workaround is not planned.
+Two things were missing, and were asked of the SDK as one request (gate, task 1.2), since a workaround is not planned. Both came with the revision `e04c7f8` as `EntityList::replace`
+([integration-rust-sdk#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253)). This is what was missing:
 
 1. **A list for a part of the hub that makes it loaded.** `replace_all` takes the whole list and removes every other entity. `apply` removes nothing and does not make the hub loaded. Needed: a list given
    for named identifiers. Of these, the entities that are not in the list are removed, the other entities of the hub stay, and requests for the entity states are answered.
-2. **A refresh for a request that waited for the load.** Today the refresh is not called for a hub that is not loaded, since the driver reads the whole list anyway. With a part of the list, a request for
+2. **A refresh for a request that waited for the load.** Before it, the refresh was not called for a hub that was not loaded, since the driver read the whole list anyway. With a part of the list, a request for
    the available entities that came while the driver connected would be answered with what the registry has: right after a setup, an empty list. Needed: such a request gets its refresh before the answer.
 
-The request is [#253](https://github.com/unfoldedcircle/integration-rust-sdk/issues/253). As long as the whole list was never given, a request for the available entities whose refresh fails or takes too long is answered with 503 and `ENTITIES_LOADING`, and so is a command for an entity the driver does not have.
+As long as the whole list was never given, a request for the available entities whose refresh fails or takes too long is answered with 503 and `ENTITIES_LOADING`, and so is a command for an entity the driver does not have.
 
 ## Goals / Non-Goals
 
@@ -73,6 +74,8 @@ changes: `unsubscribe_events` first, then the new one, as with the component. Th
 - **No used entity:** no subscription. The core never sends an empty list.
 - **A Remote that subscribed to all entities** (`Subscribed::AllBut`): no `entity_ids`. The first event is then the whole list, and takes the place of `get_states`.
 - **A Remote with an empty set** has not subscribed yet, or uses nothing. It counts as "uses nothing" here. For the component it stays as it is: a request that names no entity.
+- **An identifier that is not one of Home Assistant** can be among the used entities: the voice assistant of the driver, `assist`. Home Assistant refuses the whole subscription if one is named, and D7
+  would then end every connection. Only identifiers in the form of Home Assistant are named. The others are never counted as missing. If none is left, it is as with no used entity.
 
 *Alternative:* `subscribe_entities` without a filter for everybody. Rejected: it is the small change, but every change of the installation still wakes the driver, and a connection still reads all states.
 
