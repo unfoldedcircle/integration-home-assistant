@@ -255,6 +255,11 @@ impl<'a> Catalog<'a> {
         (kept, origin): (&'a Kept, Origin),
     ) -> Self {
         let known = kept.of(&origin);
+        if known.is_none() {
+            // Nothing was read from this Home Assistant: what is kept of entities is of another.
+            commands.retain(|_| false);
+            commands.set_registry(&HashMap::new());
+        }
         Self {
             hub,
             commands,
@@ -804,8 +809,17 @@ impl<'a> Catalog<'a> {
             }
             Update::Event(event) => {
                 let ShortEvent {
-                    changed, removed, ..
+                    first,
+                    changed,
+                    mut removed,
                 } = following.states.take(event);
+                if first {
+                    // Home Assistant leaves out a player it does not have. What is known of it is
+                    // from a connection before, or from the whole list.
+                    let states = &following.states;
+                    let missing = following.players.iter().filter(|id| !states.knows(id));
+                    removed.extend(missing.cloned());
+                }
                 // Only a change has the time at which it happened.
                 for fired in changed.iter().filter_map(|change| change.time_fired) {
                     self.commands.learn_clock(fired);

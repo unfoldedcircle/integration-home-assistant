@@ -175,6 +175,11 @@ Failure Mode Analysis:
 - [A request for the available entities comes while the driver connects] → With item 2 of the SDK request it gets its refresh. Without it the answer would be incomplete: this is why the change is gated.
 - [The display information has changed during a standby] → The first states are converted with the old one. A moment later the entities are given again with the new one; a Remote gets the definitions that differ.
 - [An entity no Remote uses is removed from Home Assistant] → It stays offered until the next request for the available entities. A Remote that subscribes to it gets it as removed with the first event.
+- [A player that is followed for groups is removed during a standby] → It is missing in the first event of its subscription, and what was known of it is dropped then: it is no member, candidate or transfer
+  source of another player, and the Remotes are told. A player that has left the entity registry is dropped when the registry is read, since it is not followed any more. Until then the groups known last
+  hold, so a wake-up does not end a group for a moment. The players beyond the first 200, and all of a refused subscription, keep what was known of them last.
+- [The driver connects to another Home Assistant, with other settings or another address] → What is kept of the entities between connections is dropped together with the display information: the states,
+  groups and integrations of the media players, and the ranges of lights and numbers.
 - [The clock difference is learned from fewer events] → Only the changes of followed entities count. A media player that plays reports its position, so the difference is known when it is needed. Until then
   the time is passed on unchanged, as today right after a connect.
 - [A Remote subscribed to all entities on a large installation] → The core keeps every state. This is the traffic of today in a shorter form. A limit is not planned for it.

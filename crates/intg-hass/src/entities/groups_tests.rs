@@ -206,7 +206,7 @@ fn the_candidates_are_the_players_of_the_same_integration() {
     assert_eq!(ids(&living["group_candidates"]), [KITCHEN]);
 
     // Before Home Assistant 2023.3 the integrations are not known.
-    groups.set_registry(HashMap::new());
+    groups.registry.clear();
     let living = attributes(&mut groups, LIVING);
     assert_eq!(living, json!({"group_members": [], "group_candidates": []}));
     assert_eq!(groups.features(LIVING), [MediaPlayerFeature::Grouping]);
@@ -728,4 +728,29 @@ fn a_player_that_is_gone_is_forgotten() {
     assert_eq!(changes.len(), 1);
     let candidates = sent(changes[0].1.clone())["group_candidates"].clone();
     assert_eq!(ids(&candidates), [KITCHEN]);
+}
+
+#[test]
+fn a_player_that_is_not_in_the_registry_any_more_is_forgotten() {
+    let mut groups = players();
+    let tv = "media_player.tv";
+    learn(&mut groups, tv, "idle", json!({}));
+    // Only the leader reports the group.
+    let given = json!({"group_members": [KITCHEN, LIVING]});
+    learn(&mut groups, KITCHEN, "playing", given);
+    let living = attributes(&mut groups, LIVING);
+    assert_eq!(ids(&living["group_members"]), [KITCHEN, LIVING]);
+
+    let mut registry = groups.registry.clone();
+    registry.remove(KITCHEN);
+    registry.insert(BEDROOM.to_owned(), registered("heos"));
+    groups.set_registry(registry);
+    let changes = groups.changes();
+    assert_eq!(changes.len(), 1);
+    let living = sent(changes[0].1.clone());
+    assert_eq!(living["group_members"], json!([]));
+    assert_eq!(living["group_candidates"], json!([]));
+    // A player whose entry has changed is not gone, and neither is one that never had an entry.
+    let known: Vec<&str> = groups.players.keys().map(String::as_str).collect();
+    assert_eq!(known, [BEDROOM, LIVING, OFFICE, tv]);
 }

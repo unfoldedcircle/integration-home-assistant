@@ -161,9 +161,15 @@ pub(crate) struct Groups {
 }
 
 impl Groups {
-    /// The media players in the entity registry, which has the integration of each.
+    /// The media players in the entity registry, which has the integration of each. A player that
+    /// is not in it any more is gone.
     pub(crate) fn set_registry(&mut self, registry: HashMap<String, Registered>) {
-        self.registry = registry;
+        let before = std::mem::replace(&mut self.registry, registry);
+        let gone = before.keys().filter(|id| !self.registry.contains_key(*id));
+        let gone: Vec<&String> = gone.collect();
+        if !gone.is_empty() {
+            self.retain(|id| !gone.iter().any(|gone| *gone == id));
+        }
     }
 
     /// Takes a new state of a media player. Another entity is ignored.

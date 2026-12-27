@@ -7,7 +7,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Driver, QUIET, available, event, subscribe};
+use common::{Driver, QUIET, available, event, heard, message, subscribe, unsubscribe};
 use fake_ha::{Answer, FakeHa, RegistryEntry};
 use serde_json::{Value, json};
 use ucr_integration_testing::TestRemote;
@@ -20,6 +20,8 @@ const ALL: [&str; 3] = [LIVING, KITCHEN, BEDROOM];
 const NAME: &str = "test-remote";
 /// Volume set and mute, and grouping.
 const FEATURES: u64 = 524_288 | 8 | 4;
+/// The request for the entity registry.
+const REGISTRY: &str = "config/entity_registry/list_for_display";
 
 fn player(volume: f64) -> Value {
     json!({
@@ -571,4 +573,279 @@ async fn while_a_remote_is_subscribed_to_all_the_players_are_not_followed_again(
     until(&mut remote, LIVING, "group_candidates", gone).await;
     tokio::time::sleep(QUIET).await;
     assert_eq!(ha.messages("subscribe_entities").len(), 1);
+}
+
+/// The living room leads the kitchen, and the bedroom plays something else.
+async fn group_and_play(ha: &FakeHa, remote: &mut TestRemote) {
+    let add = json!({"group_members": [KITCHEN]});
+    assert_eq!(send(remote, LIVING, "join", add).await, 200);
+    has_members(remote, LIVING, &[LIVING, KITCHEN]).await;
+    let named = |list: &Value| list[1]["name"] == "Kitchen";
+    until(remote, LIVING, "group_members", named).await;
+    let mut playing = player(0.3);
+    playing["friendly_name"] = "Bedroom".into();
+    playing["active_queue"] = "bedroom".into();
+    ha.set_state(BEDROOM, "playing", playing);
+    let bedroom = |list: &Value| ids(list) == [BEDROOM];
+    until(remote, LIVING, "transfer_sources", bedroom).await;
+}
+
+/// The living room as it is alone.
+fn alone() -> Value {
+    let mut alone = player(0.4);
+    alone["friendly_name"] = "Living room".into();
+    alone["active_queue"] = "living".into();
+    alone
+}
+
+/// The Remote sleeps until the connection to Home Assistant has ended, and has read everything
+/// it was sent.
+async fn standby(ha: &FakeHa, remote: &mut TestRemote) {
+    event(remote, "enter_standby").await;
+    ha.expect_end().await;
+    heard(remote, QUIET).await;
+}
+
+/// The attributes in the next change of a player that has this one.
+async fn changed(remote: &mut TestRemote, id: &str, name: &str) -> Value {
+    loop {
+        let change = message(remote, "entity_change", id).await;
+        if change["attributes"].get(name).is_some() {
+            return change["attributes"].clone();
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_player_that_is_gone_after_a_standby_is_in_no_group() {
+    let ha = FakeHa::start().await;
+    let (office, sonos) = ("media_player.office", "media_player.sonos");
+    ha.register(&RegistryEntry::new(office, "music_assistant"));
+    let mut given = player(0.1);
+    given["friendly_name"] = "Office".into();
+    ha.set_state(office, "idle", given);
+    ha.register(&RegistryEntry::new(sonos, "sonos"));
+    ha.set_state(sonos, "idle", player(0.1));
+    let (_driver, mut remote) = start(&ha, &[LIVING]).await;
+    group_and_play(&ha, &mut remote).await;
+
+    // Their entries in the registry stay.
+    standby(&ha, &mut remote).await;
+    ha.set_state(LIVING, "playing", alone());
+    ha.remove_state(KITCHEN);
+    ha.remove_state(BEDROOM);
+    event(&mut remote, "exit_standby").await;
+    // In one change: the office was a candidate all the time.
+    let living = changed(&mut remote, LIVING, "group_members").await;
+    assert_eq!(living["group_members"], json!([]));
+    assert_eq!(ids(&living["group_candidates"]), [office]);
+    assert_eq!(living["transfer_sources"], json!([]));
+
+    // A player that is offered and was not read again still has what its commands need.
+    assert_eq!(send(&mut remote, sonos, "unjoin", json!({})).await, 200);
+    // The kitchen is still followed.
+    let mut back = player(0.2);
+    back["friendly_name"] = "Kitchen".into();
+    ha.set_state(KITCHEN, "idle", back);
+    let both = |list: &Value| ids(list) == [KITCHEN, office];
+    until(&mut remote, LIVING, "group_candidates", both).await;
+}
+
+#[tokio::test]
+async fn with_the_component_a_player_that_is_gone_after_a_standby_is_in_no_group() {
+    let (ha, _driver, mut remote) = with_component(&[LIVING]).await;
+    ha.expect_message("subscribe_entities").await;
+    group_and_play(&ha, &mut remote).await;
+
+    standby(&ha, &mut remote).await;
+    ha.set_state(LIVING, "playing", alone());
+    ha.remove_state(KITCHEN);
+    ha.remove_state(BEDROOM);
+    // Until the players are read again, what was known of them last holds.
+    ha.hold("subscribe_entities");
+    event(&mut remote, "exit_standby").await;
+    ha.expect_message("subscribe_entities").await;
+    let living = attributes(&mut remote, LIVING).await;
+    assert_eq!(ids(&living["group_members"]), [LIVING, KITCHEN]);
+    assert_eq!(ids(&living["group_candidates"]), [BEDROOM, KITCHEN]);
+    ha.release("subscribe_entities");
+    let living = changed(&mut remote, LIVING, "group_members").await;
+    assert_eq!(living["group_members"], json!([]));
+    assert_eq!(living["group_candidates"], json!([]));
+    assert_eq!(living["transfer_sources"], json!([]));
+}
+
+#[tokio::test]
+async fn an_unavailable_player_keeps_its_group_over_a_standby() {
+    let ha = FakeHa::start().await;
+    let (_driver, mut remote) = start(&ha, &[LIVING]).await;
+    // Only the leader reports the group, and the Remote does not use it.
+    let mut leads = player(0.3);
+    leads["friendly_name"] = "Bedroom".into();
+    leads["group_members"] = json!([BEDROOM, LIVING]);
+    ha.set_state(BEDROOM, "playing", leads);
+    has_members(&mut remote, LIVING, &[BEDROOM, LIVING]).await;
+
+    standby(&ha, &mut remote).await;
+    let unplugged = json!({"friendly_name": "Bedroom", "supported_features": FEATURES});
+    ha.set_state(BEDROOM, "unavailable", unplugged);
+    ha.remove_state(KITCHEN);
+    event(&mut remote, "exit_standby").await;
+    // Nobody can add the bedroom now, and the kitchen is gone.
+    let living = changed(&mut remote, LIVING, "group_candidates").await;
+    assert_eq!(living["group_candidates"], json!([]));
+    let living = attributes(&mut remote, LIVING).await;
+    assert_eq!(ids(&living["group_members"]), [BEDROOM, LIVING]);
+    assert_eq!(living["group_members"][0]["name"], "Bedroom");
+}
+
+/// The kitchen is removed from Home Assistant, with its entry in the registry.
+fn remove_the_kitchen(ha: &FakeHa) {
+    ha.set_state(LIVING, "playing", alone());
+    ha.remove_state(KITCHEN);
+    let entries = [LIVING, BEDROOM].map(|id| json!({"ei": id, "pl": "music_assistant"}));
+    let registry = Answer::Result(json!({"entities": entries}));
+    ha.answer_always(REGISTRY, registry);
+}
+
+#[tokio::test]
+async fn a_player_that_is_gone_with_its_entry_in_the_registry_is_in_no_group() {
+    let ha = FakeHa::start().await;
+    let (_driver, mut remote) = start(&ha, &[LIVING]).await;
+    group_and_play(&ha, &mut remote).await;
+
+    standby(&ha, &mut remote).await;
+    remove_the_kitchen(&ha);
+    event(&mut remote, "exit_standby").await;
+    let living = changed(&mut remote, LIVING, "group_members").await;
+    assert_eq!(living["group_members"], json!([]));
+    assert_eq!(ids(&living["group_candidates"]), [BEDROOM]);
+}
+
+#[tokio::test]
+async fn a_player_that_left_the_registry_before_the_others_are_followed_is_in_no_group() {
+    let ha = FakeHa::start().await;
+    let (_driver, mut remote) = start(&ha, &[LIVING]).await;
+    group_and_play(&ha, &mut remote).await;
+
+    // The Remote uses nothing when it wakes up: the registry is read before a player is followed.
+    unsubscribe(&mut remote, &[LIVING]).await;
+    standby(&ha, &mut remote).await;
+    remove_the_kitchen(&ha);
+    ha.skip_record();
+    event(&mut remote, "exit_standby").await;
+    ha.expect_message(REGISTRY).await;
+    tokio::time::sleep(QUIET).await;
+    subscribe(&mut remote, &[LIVING]).await;
+    let living = attributes(&mut remote, LIVING).await;
+    assert_eq!(living["group_members"], json!([]));
+    assert_eq!(ids(&living["group_candidates"]), [BEDROOM]);
+}
+
+#[tokio::test]
+async fn players_that_are_followed_anew_before_they_were_read_are_read_then() {
+    let (ha, _driver, mut remote) = with_component(&[LIVING]).await;
+    ha.expect_message("subscribe_entities").await;
+    group_and_play(&ha, &mut remote).await;
+
+    standby(&ha, &mut remote).await;
+    ha.set_state(LIVING, "playing", alone());
+    ha.remove_state(KITCHEN);
+    ha.hold("subscribe_entities");
+    event(&mut remote, "exit_standby").await;
+    let follow = ha.expect_message("subscribe_entities").await;
+    assert_eq!(follow["entity_ids"], json!([BEDROOM, KITCHEN]));
+    // The Remote uses the bedroom before Home Assistant has answered: the kitchen is named again.
+    let answer = remote.request("subscribe_events", Some(json!({"entity_ids": [BEDROOM]})));
+    assert_eq!(answer.await.expect("an answer")["code"], 200);
+    let follow = ha.expect_message("subscribe_entities").await;
+    assert_eq!(follow["entity_ids"], json!([KITCHEN]));
+    ha.release("subscribe_entities");
+    let living = changed(&mut remote, LIVING, "group_members").await;
+    assert_eq!(living["group_members"], json!([]));
+    assert_eq!(ids(&living["group_candidates"]), [BEDROOM]);
+}
+
+#[tokio::test]
+async fn of_more_players_than_are_followed_only_one_that_was_read_is_gone() {
+    let ha = FakeHa::start().await;
+    // With the kitchen and the bedroom, one more than are followed: the last one is not read.
+    let zones: Vec<String> = (1..200)
+        .map(|n| format!("media_player.zone_{n:03}"))
+        .collect();
+    for zone in &zones {
+        ha.register(&RegistryEntry::new(zone, "music_assistant"));
+        ha.set_state(zone, "idle", player(0.1));
+    }
+    let (_driver, mut remote) = start(&ha, &[LIVING]).await;
+    let all = |list: &Value| ids(list).len() == 201;
+    until(&mut remote, LIVING, "group_candidates", all).await;
+
+    standby(&ha, &mut remote).await;
+    ha.remove_state(KITCHEN);
+    event(&mut remote, "exit_standby").await;
+    let living = changed(&mut remote, LIVING, "group_candidates").await;
+    let candidates = ids(&living["group_candidates"]);
+    assert_eq!(candidates.len(), 200);
+    assert!(!candidates.contains(&KITCHEN));
+    assert_eq!(candidates.last().copied(), zones.last().map(String::as_str));
+}
+
+#[tokio::test]
+async fn what_is_known_of_the_players_of_another_home_assistant_is_not_used() {
+    // The players have an entry in the registry of both, or of none, or the registry of the new
+    // Home Assistant cannot be read.
+    for (registered, readable) in [(true, true), (false, true), (true, false)] {
+        let (old, new) = (FakeHa::start().await, FakeHa::start().await);
+        for (ha, players) in [(&old, &[LIVING, KITCHEN][..]), (&new, &[LIVING])] {
+            for id in players {
+                if registered {
+                    ha.register(&RegistryEntry::new(*id, "music_assistant"));
+                }
+                let mut given = player(0.4);
+                if players.len() > 1 {
+                    given["group_members"] = json!(players);
+                }
+                ha.set_state(id, "playing", given);
+            }
+        }
+        if !readable {
+            new.answer_always(REGISTRY, Answer::error("unknown_error", "no"));
+        }
+        let driver = Driver::start(&old).await;
+        let mut remote = driver.remote().await;
+        available(&mut remote).await;
+        subscribe(&mut remote, &[LIVING]).await;
+        has_members(&mut remote, LIVING, &[LIVING, KITCHEN]).await;
+
+        standby(&old, &mut remote).await;
+        driver.tokens.provide_address(&new.url());
+        event(&mut remote, "exit_standby").await;
+        let living = changed(&mut remote, LIVING, "group_members").await;
+        assert_eq!(
+            living["group_members"],
+            json!([]),
+            "{registered} {readable}"
+        );
+        tokio::time::sleep(QUIET).await;
+        let living = attributes(&mut remote, LIVING).await;
+        assert_eq!(
+            living["group_members"],
+            json!([]),
+            "{registered} {readable}"
+        );
+        assert_eq!(
+            living["group_candidates"],
+            json!([]),
+            "{registered} {readable}"
+        );
+        // The kitchen is not asked for there.
+        for follow in new.messages("subscribe_entities") {
+            assert_eq!(
+                follow["entity_ids"],
+                json!([LIVING]),
+                "{registered} {readable}"
+            );
+        }
+    }
 }
