@@ -717,6 +717,22 @@ async fn a_player_that_is_gone_after_a_standby_is_in_no_group() {
 }
 
 #[tokio::test]
+async fn a_used_player_that_is_gone_after_a_standby_is_in_no_group() {
+    let ha = FakeHa::start().await;
+    let (_driver, mut remote) = start(&ha, &[LIVING, KITCHEN]).await;
+    group_and_play(&ha, &mut remote).await;
+
+    standby(&ha, &mut remote).await;
+    ha.set_state(LIVING, "playing", alone());
+    ha.remove_state(KITCHEN);
+    event(&mut remote, "exit_standby").await;
+    message(&mut remote, "entity_removed", KITCHEN).await;
+    let living = attributes(&mut remote, LIVING).await;
+    assert_eq!(living["group_members"], json!([]));
+    assert_eq!(ids(&living["group_candidates"]), [BEDROOM]);
+}
+
+#[tokio::test]
 async fn with_the_component_a_player_that_is_gone_after_a_standby_is_in_no_group() {
     let (ha, _driver, mut remote) = with_component(&[LIVING]).await;
     ha.expect_message("subscribe_entities").await;
