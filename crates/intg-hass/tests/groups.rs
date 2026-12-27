@@ -554,6 +554,71 @@ async fn without_the_component_the_other_players_are_followed_as_well() {
     assert_eq!(ha.messages("subscribe_entities").len(), 2);
 }
 
+/// The living room and the kitchen in the registry, as players of an integration other than Music
+/// Assistant: that the living room can be grouped is known from its state only.
+fn register_two_players(ha: &FakeHa) {
+    for id in [LIVING, KITCHEN] {
+        ha.register(&RegistryEntry::new(id, "sonos"));
+    }
+}
+
+/// Home Assistant gets the states of the two players, the one no Remote uses first. By then the
+/// driver has read what it reads after connecting, with the registry.
+async fn the_players_come(ha: &FakeHa, remote: &mut TestRemote) {
+    tokio::time::sleep(QUIET).await;
+    ha.set_state(KITCHEN, "idle", player(0.2));
+    ha.set_state(LIVING, "idle", player(0.4));
+    message(remote, "entity_available", LIVING).await;
+    let kitchen = |list: &Value| ids(list) == [KITCHEN];
+    until(remote, LIVING, "group_candidates", kitchen).await;
+}
+
+/// Home Assistant has the registry when it starts, and the states of an integration later.
+#[tokio::test]
+async fn players_that_come_while_home_assistant_starts_are_followed() {
+    let ha = FakeHa::start().await;
+    register_two_players(&ha);
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    subscribe(&mut remote, &[LIVING]).await;
+    let used = ha.expect_message("subscribe_entities").await;
+    assert_eq!(used["entity_ids"], json!([LIVING]));
+    the_players_come(&ha, &mut remote).await;
+    let follow = ha.expect_message("subscribe_entities").await;
+    assert_eq!(follow["entity_ids"], json!([KITCHEN]));
+}
+
+#[tokio::test]
+async fn after_a_restart_of_home_assistant_the_other_players_are_followed_again() {
+    let ha = FakeHa::start().await;
+    register_two_players(&ha);
+    for id in [LIVING, KITCHEN] {
+        ha.set_state(id, "idle", player(0.3));
+    }
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[LIVING]).await;
+    let kitchen = |list: &Value| ids(list) == [KITCHEN];
+    until(&mut remote, LIVING, "group_candidates", kitchen).await;
+    // What the Remote was told so far is read.
+    heard(&mut remote, QUIET).await;
+
+    ha.refuse_connections(true);
+    ha.close_connections(1000);
+    ha.expect_end().await;
+    ha.remove_state(LIVING);
+    ha.remove_state(KITCHEN);
+    ha.refuse_connections(false);
+    message(&mut remote, "entity_removed", LIVING).await;
+    the_players_come(&ha, &mut remote).await;
+    // The kitchen is unplugged: only a player that is followed tells.
+    let unplugged = json!({"supported_features": FEATURES});
+    ha.set_state(KITCHEN, "unavailable", unplugged);
+    let nobody = |list: &Value| ids(list).is_empty();
+    until(&mut remote, LIVING, "group_candidates", nobody).await;
+}
+
 #[tokio::test]
 async fn while_a_remote_is_subscribed_to_all_the_players_are_not_followed_again() {
     let ha = FakeHa::start().await;

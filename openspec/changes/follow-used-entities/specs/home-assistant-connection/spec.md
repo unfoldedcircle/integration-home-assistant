@@ -138,6 +138,12 @@ component, and SHALL NOT offer them because of the subscription.
 - **WHEN** a Remote that uses only `media_player.living_room` connects
 - **THEN** the driver sends one `subscribe_entities` with the living room, and one with the kitchen and the bedroom
 
+#### Scenario: Used player that Home Assistant gets while it starts
+
+- **GIVEN** Home Assistant without the component, which has the three players in its entity registry and no state of them yet, and a Remote that uses only `media_player.living_room`
+- **WHEN** Home Assistant gets the states of the players
+- **THEN** the driver sends `subscribe_entities` with the kitchen and the bedroom
+
 ### Requirement: The states do not wait for changed display information
 
 Without the component the driver SHALL read the display information once after each connection, and for each request of a Remote for the available entities

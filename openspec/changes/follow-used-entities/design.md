@@ -136,6 +136,9 @@ of a number was refused.
 `Catalog::others` no longer returns nothing without the component: the players of the same integration that no Remote uses are followed with their own subscription, as with the component. While a Remote is
 subscribed to all, they are in the main subscription and are not followed again.
 
+Whether a used player can be grouped is known from its state. While Home Assistant starts, that state can come after the first states, so the players to follow are worked out again with each change of a media
+player. For a change that alters nothing about them this is one pass over the used entities and the players of the registry, a few microseconds, and nothing is sent.
+
 ### D7. An old Home Assistant ends the connection with a clear error
 
 A refused subscription closes the connection with 1007, as a refused `state_changed` today. For `unknown_command` the log names the version of Home Assistant and 2022.4. The README states the requirement.

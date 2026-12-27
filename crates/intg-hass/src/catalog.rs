@@ -716,7 +716,10 @@ impl<'a> Catalog<'a> {
         if !entity.entity_id.starts_with("media_player.") {
             return Ok(());
         }
-        self.report_groups().await
+        self.report_groups().await?;
+        // Whether a player can be grouped is known from its state, which can come after the first
+        // states: while Home Assistant starts.
+        self.follow().await
     }
 
     /// An entity is gone, or has another identifier now.

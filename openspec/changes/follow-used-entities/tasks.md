@@ -23,7 +23,7 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 - [x] 4.1 The used entities of a connection (D3): given with the new list of the SDK, a used entity that is missing removed, an empty list for no used entity, `replace_all` for a Remote that subscribed to all.
 - [x] 4.2 The requests of a Remote (D4): `get_states` for each request for the available entities, nothing for the entity states, the subscription again for what is outdated.
 - [x] 4.3 Display information and pipelines kept in the connector (D5): used at once, read once in the background, the subscription again when they differ, kept over a repeated setup. Tests with the simulated Remote (5.1).
-- [x] 4.4 The followed players without the component (D6). The clock from the time of a change.
+- [x] 4.4 The followed players without the component (D6), also when a used player gets its state after the first states. The clock from the time of a change.
 - [x] 4.5 `RemoteView`: a Remote that subscribed to all, apart from one that uses nothing. Unit tests.
 - [x] 4.6 The connection is reported, and the client given to the command handlers, at `Event::Authenticated` (D8). The catalog still starts at `Event::Ready`.
 
