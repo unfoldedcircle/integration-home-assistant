@@ -36,7 +36,7 @@ use crate::display::{self, Display};
 use crate::entities::{self, Commands, Offered};
 use crate::voice::{ASSISTANT, Pipelines, Voice};
 pub(crate) use first::First;
-pub(crate) use known::{Kept, Known, Origin};
+pub(crate) use known::{Kept, Known};
 use waiting::Waiting;
 
 /// How long the first list waits for the name of the Remote, which the component of Home Assistant
@@ -196,9 +196,7 @@ pub(crate) struct Catalog<'a> {
     known: Known,
     /// Where it is kept for the next connection.
     kept: &'a Kept,
-    origin: Origin,
-    /// Whether it was read from this Home Assistant, on this connection or on one before. Until then
-    /// the first states wait.
+    /// Whether it was read, on this connection or on one before. Until then the first states wait.
     informed: bool,
     /// When it was read, if the first states of this connection waited for it.
     read_for_first: Option<Instant>,
@@ -252,14 +250,9 @@ impl<'a> Catalog<'a> {
         voice: Voice,
         client: HaClient,
         remote: RemoteView,
-        (kept, origin): (&'a Kept, Origin),
+        kept: &'a Kept,
     ) -> Self {
-        let known = kept.of(&origin);
-        if known.is_none() {
-            // Nothing was read from this Home Assistant: what is kept of entities is of another.
-            commands.retain(|_| false);
-            commands.set_registry(&HashMap::new());
-        }
+        let known = kept.last();
         Self {
             hub,
             commands,
@@ -270,7 +263,6 @@ impl<'a> Catalog<'a> {
             informed: known.is_some(),
             known: known.unwrap_or_default(),
             kept,
-            origin,
             read_for_first: None,
             fresh: false,
             outdated: false,
@@ -441,7 +433,7 @@ impl<'a> Catalog<'a> {
                 different = true;
             }
         }
-        self.kept.keep(&self.origin, &self.known);
+        self.kept.keep(&self.known);
         if !self.component {
             self.display_read(different, fetch.then).await?;
         }

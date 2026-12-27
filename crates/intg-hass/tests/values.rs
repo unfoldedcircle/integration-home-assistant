@@ -311,7 +311,7 @@ async fn the_language_is_the_one_of_the_remote_that_is_named() {
 }
 
 #[tokio::test]
-async fn the_display_information_stays_over_a_standby_and_until_other_settings() {
+async fn the_display_information_stays_over_a_standby() {
     let ha = home_assistant().await;
     let driver = Driver::start(&ha).await;
     let mut remote = driver.remote().await;
@@ -332,16 +332,6 @@ async fn the_display_information_stays_over_a_standby_and_until_other_settings()
     event(&mut remote, "exit_standby").await;
     ha.expect_client().await;
     assert_eq!(options(&mut remote, ENERGY).await, json!({"decimals": 2}));
-
-    // Other settings can be those of another Home Assistant.
-    let settings = driver.home_assistant.settings();
-    let changed = driver.home_assistant.change(settings).await;
-    changed.expect("stored");
-    ha.expect_client().await;
-    // The answer is on its way to the driver.
-    let gone = async { while options(&mut remote, ENERGY).await != Value::Null {} };
-    let gone = tokio::time::timeout(Duration::from_secs(5), gone).await;
-    gone.expect("no precision any more");
 }
 
 /// A sensor without a unit, whose value is a number only with a precision.

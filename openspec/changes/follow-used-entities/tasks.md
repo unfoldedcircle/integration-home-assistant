@@ -22,14 +22,14 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 
 - [x] 4.1 The used entities of a connection (D3): given with the new list of the SDK, a used entity that is missing removed, an empty list for no used entity, `replace_all` for a Remote that subscribed to all.
 - [x] 4.2 The requests of a Remote (D4): `get_states` for each request for the available entities, nothing for the entity states, the subscription again for what is outdated.
-- [x] 4.3 Display information and pipelines kept in the connector (D5): used at once, read once in the background, the subscription again when they differ, dropped with other settings. Unit tests.
+- [x] 4.3 Display information and pipelines kept in the connector (D5): used at once, read once in the background, the subscription again when they differ, kept over a repeated setup. Tests with the simulated Remote (5.1).
 - [x] 4.4 The followed players without the component (D6). The clock from the time of a change.
 - [x] 4.5 `RemoteView`: a Remote that subscribed to all, apart from one that uses nothing. Unit tests.
 - [x] 4.6 The connection is reported, and the client given to the command handlers, at `Event::Authenticated` (D8). The catalog still starts at `Event::Ready`.
 
 ## 5. Verification
 
-- [x] 5.1 Tests with the simulated Remote, without the component: a wake-up sends no `get_states` and gives the states of the used entities; a used entity removed during the standby; a new used entity gets its current state; a request for the available entities right after a setup, and while connecting; a Remote that subscribes while the driver connects; an entity added to Home Assistant; an empty state; the component found later; a Remote subscribed to all; a command right after `auth_ok`, before the answer about the component, with and without it; a Remote that uses the voice assistant with other entities, and alone.
+- [x] 5.1 Tests with the simulated Remote, without the component: a wake-up sends no `get_states` and gives the states of the used entities; a used entity removed during the standby; a new used entity gets its current state; a request for the available entities right after a setup, and while connecting; a Remote that subscribes while the driver connects; the commands of a light and a number after a repeated setup; an entity added to Home Assistant; an empty state; the component found later; a Remote subscribed to all; a command right after `auth_ok`, before the answer about the component, with and without it; a Remote that uses the voice assistant with other entities, and alone.
 - [x] 5.2 With the component: the messages are the same as before this change, except that a command can come before the answer about the component.
 - [x] 5.3 `CHANGELOG.md` (changed, with the required Home Assistant version as breaking), the README ("Home Assistant requirements": 2022.4, and the note on very large installations), `docs/sdk-migration/DIFFERENCES.md` and the progress in `docs/sdk-migration/PLAN.md`.
 

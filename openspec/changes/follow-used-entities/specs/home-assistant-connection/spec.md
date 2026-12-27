@@ -141,7 +141,7 @@ component, and SHALL NOT offer them because of the subscription.
 ### Requirement: The states do not wait for changed display information
 
 Without the component the driver SHALL read the display information once after each connection, and for each request of a Remote for the available entities
-before it answers. The states of a connection SHALL NOT wait for it: until it is read, the one read last from this Home Assistant SHALL be used. When what was read is not what was used, the driver
+before it answers. The states of a connection SHALL NOT wait for it: until it is read, the one read last SHALL be used. When what was read is not what was used, the driver
 SHALL send its subscription again. After a changed language of the Remote it SHALL do so with the next request, as `sensor-entity` defines.
 
 #### Scenario: Wake-up

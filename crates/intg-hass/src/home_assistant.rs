@@ -19,7 +19,7 @@ use ucr_integration::supervisor::{ConnectError, Link, RetryPolicy, Supervisor, S
 use ucr_integration::{Error, IntegrationHandle, Remotes, Text, Wanted};
 
 use crate::APP_VERSION;
-use crate::catalog::{Catalog, First, Kept, Origin, RemoteView};
+use crate::catalog::{Catalog, First, Kept, RemoteView};
 use crate::entities::Commands;
 use crate::settings::{Access, ConnectionSettings, Reconnect, Settings, SettingsStore};
 use crate::voice::Voice;
@@ -321,17 +321,13 @@ impl Connector {
             error!(%error, "cannot connect to Home Assistant with these settings");
             ConnectError::Unreachable(error.to_string())
         })?;
-        let origin = Origin {
-            settings: current.number,
-            url: access.url.clone(),
-        };
         let mut catalog = Catalog::new(
             self.hub.clone(),
             self.commands.clone(),
             self.voice.clone(),
             client.clone(),
             remote.clone(),
-            (&self.kept, origin),
+            &self.kept,
         );
         let (refresh, mut refreshes) = mpsc::channel(MAX_REFRESHES_WAITING);
         let lent = Lent(self);

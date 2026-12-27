@@ -7,7 +7,7 @@
 The driver SHALL take the display precision of each entity from the display list of Home
 Assistant, and SHALL read the list when `home-assistant-connection` defines it: without the Home Assistant component after each
 connection and before each answer with the available entities. When the list cannot be read, the driver SHALL go on with the
-precisions it read before, and with none if it has read none from this Home Assistant with its current settings.
+precisions it read before, and with none if it has read none since it was started.
 
 #### Scenario: Precision changed in Home Assistant
 

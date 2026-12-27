@@ -32,17 +32,6 @@ unavailable player is not gone: "The last group of an unavailable player stays" 
 - **WHEN** the bedroom is `unavailable` after the standby, without `group_members`
 - **THEN** the living room has the same members as before
 
-### Requirement: The players of another Home Assistant are not known
-
-When the driver connects with other settings or to another address than before, it SHALL NOT use what it knew of the media players until then: their states, their groups and their integrations. It SHALL
-NOT name a player in a request to Home Assistant because the one before had it.
-
-#### Scenario: Other address
-
-- **GIVEN** a Remote that uses `media_player.living_room`, in a group with `media_player.kitchen`
-- **WHEN** the driver connects to another Home Assistant, which has the living room only
-- **THEN** the living room has no members, and Home Assistant gets no `subscribe_entities` that names the kitchen
-
 ## MODIFIED Requirements
 
 ### Requirement: The clock difference is learned from the events of Home Assistant

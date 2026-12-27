@@ -12,7 +12,7 @@ use common::{
     Driver, QUIET, SWITCH, available_ids, event, handled, heard, heard_before, message, refused,
     states, subscribe, subscribe_to_all, subscription, switch_on,
 };
-use fake_ha::{Activity, FakeHa, Pipeline, RegistryEntry};
+use fake_ha::{Activity, FakeHa};
 use serde_json::{Value, json};
 use ucr_integration_testing::TestRemote;
 
@@ -381,43 +381,4 @@ async fn next_to_a_remote_subscribed_to_all_another_one_keeps_what_it_uses() {
     ha.set_state(SWITCH, "off", json!({}));
     let told = heard_before(&mut a, "entity_change switch.desk_lamp OFF").await;
     assert_eq!(told, [""; 0]);
-}
-
-// Another Home Assistant
-
-/// A sensor without a unit, whose value is a number only with a precision.
-const PLAIN: &str = "sensor.plain";
-
-#[tokio::test]
-async fn nothing_of_the_home_assistant_of_before_is_used_with_another_address() {
-    let (old, new) = (home_assistant(&[SWITCH]).await, home_assistant(&[]).await);
-    old.set_pipelines(vec![Pipeline::new("p1", "Home", "en")], "p1");
-    old.register(&RegistryEntry::new(PLAIN, "test").precision(1));
-    for ha in [&old, &new] {
-        ha.set_state(PLAIN, "1.50", json!({}));
-    }
-    let driver = Driver::start(&old).await;
-    let mut remote = using(&driver, &["assist", PLAIN, SWITCH]).await;
-    event(&mut remote, "enter_standby").await;
-    old.expect_end().await;
-
-    driver.tokens.provide_address(&new.url());
-    new.hold(LIST);
-    event(&mut remote, "exit_standby").await;
-    let request = remote.send_request("get_entity_states", None).await;
-    let request = request.expect("sent");
-    subscription(&new, &[PLAIN, SWITCH]).await;
-    new.expect_message(LIST).await;
-    handled(&mut remote).await;
-    new.release(LIST);
-    // Without the precision, the voice assistant and the switch, which only the old one has.
-    let answer = remote.expect_response(request).await.expect("an answer");
-    let states = answer["msg_data"].as_array().expect("a list");
-    assert_eq!(states.len(), 1, "{answer}");
-    assert_eq!(states[0]["entity_id"], PLAIN);
-    assert_eq!(states[0]["attributes"]["value"], "1.50");
-    for id in ["assist", SWITCH] {
-        message(&mut remote, "entity_removed", id).await;
-    }
-    assert_eq!(new.messages("get_states"), [Value::Null; 0]);
 }
