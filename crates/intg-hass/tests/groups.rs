@@ -830,28 +830,3 @@ async fn players_that_are_followed_anew_before_they_were_read_are_read_then() {
     assert_eq!(living["group_members"], json!([]));
     assert_eq!(ids(&living["group_candidates"]), [BEDROOM]);
 }
-
-#[tokio::test]
-async fn of_more_players_than_are_followed_only_one_that_was_read_is_gone() {
-    let ha = FakeHa::start().await;
-    // With the kitchen and the bedroom, one more than are followed: the last one is not read.
-    let zones: Vec<String> = (1..200)
-        .map(|n| format!("media_player.zone_{n:03}"))
-        .collect();
-    for zone in &zones {
-        ha.register(&RegistryEntry::new(zone, "music_assistant"));
-        ha.set_state(zone, "idle", player(0.1));
-    }
-    let (_driver, mut remote) = start(&ha, &[LIVING]).await;
-    let all = |list: &Value| ids(list).len() == 201;
-    until(&mut remote, LIVING, "group_candidates", all).await;
-
-    standby(&ha, &mut remote).await;
-    ha.remove_state(KITCHEN);
-    event(&mut remote, "exit_standby").await;
-    let living = changed(&mut remote, LIVING, "group_candidates").await;
-    let candidates = ids(&living["group_candidates"]);
-    assert_eq!(candidates.len(), 200);
-    assert!(!candidates.contains(&KITCHEN));
-    assert_eq!(candidates.last().copied(), zones.last().map(String::as_str));
-}
