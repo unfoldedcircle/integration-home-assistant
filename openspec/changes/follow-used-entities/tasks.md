@@ -16,7 +16,7 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 
 ## 3. Simulated Home Assistant (`crates/fake-ha`)
 
-- [ ] 3.1 `subscribe_entities` as Home Assistant has it: all entities for no or an empty `entity_ids`, `a` for a named entity that is added later, `r`, `lc` and `lu`. The requests it got can be counted by type. Tests of its messages.
+- [x] 3.1 `subscribe_entities` as Home Assistant has it: all entities for no or an empty `entity_ids`, `a` for a named entity that is added later, `r`, `lc` and `lu`. The requests it got can be counted by type. Tests of its messages.
 
 ## 4. Catalog and connection (`crates/intg-hass`)
 

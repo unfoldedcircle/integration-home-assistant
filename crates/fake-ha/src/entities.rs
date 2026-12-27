@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use time::format_description::StaticFormatDescription;
+use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 
@@ -118,9 +119,27 @@ fn wanted(entities: &[String], entity_id: &str) -> bool {
     entities.is_empty() || entities.iter().any(|entity| entity == entity_id)
 }
 
-/// The short form of a state. The times are left out.
+/// A time of a state as the short form has it: the seconds since 1970, with their fraction.
+fn seconds(time: &Value) -> Value {
+    let time = OffsetDateTime::parse(time.as_str().unwrap_or_default(), &Rfc3339)
+        .expect("a state has its times in the form of Home Assistant");
+    (time - OffsetDateTime::UNIX_EPOCH).as_seconds_f64().into()
+}
+
+/// The short form of a state. It has the time of the last update only if that is not the one of
+/// the last change.
 fn short(state: &Value) -> Value {
-    json!({"s": state["state"], "a": state["attributes"], "c": state["context"]["id"]})
+    let (changed, updated) = (&state["last_changed"], &state["last_updated"]);
+    let mut short = json!({
+        "s": state["state"],
+        "a": state["attributes"],
+        "c": state["context"]["id"],
+        "lc": seconds(changed),
+    });
+    if updated != changed {
+        short["lu"] = seconds(updated);
+    }
+    short
 }
 
 /// The short form of a change: a new entity, one that is gone, or what is different.
@@ -135,6 +154,12 @@ fn short_change(entity_id: &str, data: &Value) -> Value {
     let mut changed = json!({"c": new["context"]["id"]});
     if old["state"] != new["state"] {
         changed["s"] = new["state"].clone();
+    }
+    // One of the two times, never both.
+    if old["last_changed"] != new["last_changed"] {
+        changed["lc"] = seconds(&new["last_changed"]);
+    } else if old["last_updated"] != new["last_updated"] {
+        changed["lu"] = seconds(&new["last_updated"]);
     }
     let attributes = |state: &Value| state["attributes"].as_object().cloned().unwrap_or_default();
     let (before, after) = (attributes(old), attributes(new));
