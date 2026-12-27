@@ -6,10 +6,12 @@
 //!
 //! [`Machine`] joins the parts: [`link`] knows the life of a connection, [`protocol`] the messages
 //! and what waits for an answer or to be sent, [`component`] the source of the state changes.
+//! [`short`] reads the states of `subscribe_entities`.
 
 mod component;
 mod link;
 mod protocol;
+mod short;
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -26,6 +28,7 @@ use protocol::{Outbox, Received, SendError, Session, Unanswered};
 pub use component::EntityState;
 pub use link::{Gone, Heartbeat};
 pub use protocol::{Fields, Frame, Key, MAX_SUBSCRIPTIONS, Message, Update};
+pub use short::{ShortChange, ShortEvent, ShortStates};
 
 /// What happened on a connection, in the order it happened.
 ///

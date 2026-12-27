@@ -10,7 +10,7 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 
 ## 2. Client (`crates/ha-client`)
 
-- [ ] 2.1 The reader of the short form, with the kept last states (D2). Unit tests: a first event; changed, new and removed attributes; a state alone; an `a` event later; `r`; a change of an entity that is not known; `lu` and `lc` as the time; a first event without a time.
+- [x] 2.1 The reader of the short form, with the kept last states (D2). Unit tests: a first event; changed, new and removed attributes; a state alone; an `a` event later; `r`; a change of an entity that is not known; `lu` and `lc` as the time; a first event without a time.
 - [ ] 2.2 The own subscription in the core (D1): `subscribe_entities` in the place of `state_changed`, replaced when the set changes, none for an empty set, without `entity_ids` for all, ended when the component is found. Unit tests: each of these; an event of an ended subscription; a set that changes before the answer; a refused subscription closes with 1007, and `unknown_command` names the versions (D7); no first event within 60 seconds.
 - [ ] 2.3 The events of the client: the first states with the named entities that are missing; whether a Remote is subscribed to all. The connection tests against `fake-ha`.
 
