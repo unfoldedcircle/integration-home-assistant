@@ -8,7 +8,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    Driver, QUIET, SWITCH, available, available_ids, command, event, heard, states, subscribe,
+    Driver, QUIET, SWITCH, available, available_ids, command, event, heard, message, states,
+    subscribe, subscription,
 };
 use fake_ha::{Answer, FakeHa};
 use serde_json::{Value, json};
@@ -17,14 +18,6 @@ use ucr_integration_testing::TestRemote;
 /// The host name of the simulated Remote.
 const NAME: &str = "test-remote";
 const STATES: &str = "unfoldedcircle/entities/states";
-
-/// Waits for this message about an entity, and passes over those about others.
-async fn message(remote: &mut TestRemote, msg: &str, entity_id: &str) -> Value {
-    let what = format!("{msg} of {entity_id}");
-    let matches = |m: &Value| m["msg"] == msg && m["msg_data"]["entity_id"] == entity_id;
-    let message = remote.expect(&what, matches).await;
-    message.expect("the message")["msg_data"].clone()
-}
 
 /// Waits until the Remote is told that the switch is on.
 async fn switched_on(remote: &mut TestRemote) {
@@ -48,16 +41,6 @@ fn reads(ha: &FakeHa) -> usize {
     let record = ha.record();
     let read = |entry: &&fake_ha::Entry| kinds.iter().any(|kind| entry.message(kind).is_some());
     record.iter().filter(read).count()
-}
-
-/// Waits for the subscription to these entities.
-async fn subscription(ha: &FakeHa, entities: &[&str]) {
-    let what = format!("the subscription to {entities:?}");
-    ha.expect(&what, |entry| {
-        let message = entry.message("subscribe_entities");
-        message.is_some_and(|message| message["entity_ids"] == json!(entities))
-    })
-    .await;
 }
 
 /// The entities named in the last request for states to the component, and the name of the Remote.

@@ -9,8 +9,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    Driver, QUIET, SWITCH, available_ids, command, event, heard, named_remote, states, subscribe,
-    tell,
+    Driver, QUIET, SWITCH, available_ids, command, event, heard, heard_before, named_remote,
+    states, subscribe, tell,
 };
 use fake_ha::{Answer, FakeHa};
 use serde_json::{Value, json};
@@ -207,6 +207,22 @@ async fn an_old_state_is_corrected_also_if_the_remote_does_not_ask() {
     let messages = heard(&mut remote, QUIET).await;
     let last = messages.last().map(String::as_str);
     assert_eq!(last, Some("entity_change switch.other ON"), "{messages:?}");
+}
+
+#[tokio::test]
+async fn a_used_entity_that_changes_or_is_removed_is_told() {
+    let ha = home_assistant().await;
+    let driver = Driver::start(&ha).await;
+    let mut remote = named_remote(&driver, Some(NAME)).await;
+    available_ids(&mut remote).await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    states(&mut remote).await;
+    heard(&mut remote, QUIET).await;
+    ha.set_state(SWITCH, "on", json!({}));
+    ha.remove_state(SWITCH);
+    let told = heard_before(&mut remote, "entity_removed switch.desk_lamp null").await;
+    assert_eq!(told, ["entity_change switch.desk_lamp ON"]);
+    assert_eq!(states(&mut remote).await, []);
 }
 
 /// The subscription and the request arrive together, while the connection has much to do.

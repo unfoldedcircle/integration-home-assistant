@@ -29,7 +29,7 @@ At the end of each group: the verification lines of `openspec/config.yaml`. Grou
 
 ## 5. Verification
 
-- [ ] 5.1 Tests with the simulated Remote, without the component: a wake-up sends no `get_states` and gives the states of the used entities; a used entity removed during the standby; a new used entity gets its current state; a request for the available entities right after a setup, and while connecting; an entity added to Home Assistant; an empty state; the component found later; a Remote subscribed to all; a command right after `auth_ok`, before the answer about the component, with and without it; a Remote that uses the voice assistant with other entities, and alone.
+- [x] 5.1 Tests with the simulated Remote, without the component: a wake-up sends no `get_states` and gives the states of the used entities; a used entity removed during the standby; a new used entity gets its current state; a request for the available entities right after a setup, and while connecting; an entity added to Home Assistant; an empty state; the component found later; a Remote subscribed to all; a command right after `auth_ok`, before the answer about the component, with and without it; a Remote that uses the voice assistant with other entities, and alone.
 - [ ] 5.2 With the component: the messages are the same as before this change, except that a command can come before the answer about the component.
 - [ ] 5.3 `CHANGELOG.md` (changed, with the required Home Assistant version as breaking), the README ("Home Assistant requirements": 2022.4, and the note on very large installations), `docs/sdk-migration/DIFFERENCES.md` and the progress in `docs/sdk-migration/PLAN.md`.
 

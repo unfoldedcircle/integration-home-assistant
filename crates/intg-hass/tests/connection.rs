@@ -8,8 +8,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    Driver, QUIET, SWITCH, TOKEN, available, changed, count, event, refused, states, subscribe,
-    switch_on,
+    Driver, INFO, QUIET, SWITCH, TOKEN, available, changed, count, event, hold_missing_component,
+    refused, states, subscribe, switch_on,
 };
 use fake_ha::{Activity, Answer, End, FakeHa};
 use intg_hass::settings::ConnectionSettings;
@@ -330,7 +330,7 @@ async fn a_connection_that_ends_before_the_answer_about_the_component_leaves_not
     ha.expect_end().await;
 
     // Usable for a command, and nothing is known of the entities yet.
-    ha.hold("unfoldedcircle/info");
+    hold_missing_component(&ha);
     event(&mut remote, "exit_standby").await;
     driver.usable().await;
     ha.refuse_connections(true);
@@ -341,7 +341,7 @@ async fn a_connection_that_ends_before_the_answer_about_the_component_leaves_not
     assert_eq!(answer.expect("an answer")["code"], 503);
     assert_eq!(ha.messages("call_service"), Vec::<Value>::new());
 
-    ha.release("unfoldedcircle/info");
+    ha.release(INFO);
     ha.refuse_connections(false);
     driver.usable().await;
     let answer = remote.request("entity_command", switch_on()).await;
@@ -449,7 +449,7 @@ async fn the_command_that_wakes_the_remote_waits_for_the_connection() {
 
     // The connection is open, and not usable before Home Assistant has accepted the token.
     ha.hold("auth");
-    ha.hold("unfoldedcircle/info");
+    hold_missing_component(&ha);
     ha.skip_record();
     let subscriptions = ha.messages("subscribe_events").len();
     event(&mut remote, "exit_standby").await;
@@ -466,7 +466,7 @@ async fn the_command_that_wakes_the_remote_waits_for_the_connection() {
     assert_eq!(answer["code"], 200, "{answer}");
     ha.expect_message("call_service").await;
     assert_eq!(ha.messages("subscribe_events").len(), subscriptions);
-    ha.release("unfoldedcircle/info");
+    ha.release(INFO);
     ha.expect_message("subscribe_events").await;
 }
 
