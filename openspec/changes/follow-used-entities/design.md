@@ -103,7 +103,8 @@ list.
 ### D4. The whole list is read when a Remote asks for it
 
 A request for the available entities reads `get_states` and gives the result with `replace_all`, each time. A request for the entity states reads nothing: the subscription has kept them current. While a new subscription is on its way, the refresh waits for its first event, so that the answer has an entity a Remote subscribed to just before. If
-something is known to be outdated (an empty state, other display information), the subscription is sent again.
+something is known to be outdated (an empty state, texts in another language of the Remote), the subscription is sent again before the request is answered. A changed language alone reports no value again
+(`sensor-entity`), so it is not sent at once.
 
 Entities no Remote uses are therefore as old as the last request for the available entities. A Remote shows them only in the list to choose from, which it asks for.
 
@@ -117,6 +118,10 @@ fallback, for a request a user makes while configuring.
 They move from the series to the connector, with the settings they were read with. A connection whose settings are the same converts the first states with them at once, and reads them again in the
 background, once. If what was read is different, the subscription is sent again, and the entities are given with the new information. The first connection after a start, or with other settings, waits for them
 as today, at most 3 seconds. A request for the available entities reads them before `get_states`, as today.
+
+A request for the available entities that comes while the driver connects is told about the first states of that connection, and then answered with the whole list. If those states have waited for the display
+information, it is at most 1 second old by then and is not read a second time: after a silent display list the answer would otherwise come after 6 seconds, and the SDK waits 5. A reading that is still on its
+way is taken as well, and none is started next to it.
 
 *Alternative:* read them only for a request for the available entities. Rejected: a changed precision or translation would show only after a visit to the web configurator.
 
@@ -153,6 +158,9 @@ there. A Remote sees the entities as available two answers earlier, with the sta
 | Wait of a Remote for its answer | 5 seconds, by the SDK | The answer has what the registry has, and the changes follow |
 | Subscriptions that are replaced | One after the other; a set that changes meanwhile is sent after the answer to the one before | Nothing is dropped: the last set counts |
 | Followed players | 200, as today | The first 200 by identifier, one warning |
+| Wait of the first states for the display information | 3 seconds, as today, on the first connection after a start or with other settings | They are given with what is known, which is nothing |
+| Age of the display information that is not read again for a request for the available entities | 1 second, and only what the first states of the connection waited for | It is read again before `get_states` |
+| Requests of a Remote that wait for first states | Those the SDK passes on: one for each kind and hub | Told when the first states come, the component is found, or the connection ends |
 
 ## Risks / Trade-offs
 

@@ -36,6 +36,7 @@ None.
 - `entity-catalog`: which entities are followed and kept current without the component, and when the others are read.
 - `connection-lifecycle`: a connection counts as usable once it is authenticated.
 - `media-player-entity`: the clock difference is learned from the time of a change in the short form.
+- `sensor-entity`: when the display list is read without the component, and how long what was read is kept.
 
 ## Impact
 
