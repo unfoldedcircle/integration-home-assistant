@@ -530,10 +530,45 @@ async fn a_refused_subscription_leaves_what_is_known() {
 }
 
 #[tokio::test]
-async fn without_the_component_nothing_is_followed() {
+async fn without_the_component_the_other_players_are_followed_as_well() {
     let ha = FakeHa::start().await;
     let (_driver, mut remote) = start(&ha, &[LIVING]).await;
     let others = |list: &Value| ids(list) == [BEDROOM, KITCHEN];
     until(&mut remote, LIVING, "group_candidates", others).await;
-    assert!(ha.messages("subscribe_entities").is_empty());
+    // One subscription for what the Remote uses, and one for the players it does not use.
+    let used = ha.expect_message("subscribe_entities").await;
+    assert_eq!(used["entity_ids"], json!([LIVING]));
+    let follow = ha.expect_message("subscribe_entities").await;
+    assert_eq!(follow["entity_ids"], json!([BEDROOM, KITCHEN]));
+
+    let mut louder = player(0.6);
+    louder["group_members"] = json!([LIVING, KITCHEN]);
+    ha.set_state(KITCHEN, "playing", louder);
+    until(&mut remote, LIVING, "group_volume", |now| *now == 60).await;
+    ha.remove_state(BEDROOM);
+    let gone = |list: &Value| ids(list) == [KITCHEN];
+    until(&mut remote, LIVING, "group_candidates", gone).await;
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(ha.messages("subscribe_entities").len(), 2);
+}
+
+#[tokio::test]
+async fn while_a_remote_is_subscribed_to_all_the_players_are_not_followed_again() {
+    let ha = FakeHa::start().await;
+    add_players(&ha);
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    let answer = remote.request("subscribe_events", None).await;
+    assert_eq!(answer.expect("an answer")["code"], 200);
+    let all = ha.expect_message("subscribe_entities").await;
+    assert_eq!(all.get("entity_ids"), None);
+    let others = |list: &Value| ids(list) == [BEDROOM, KITCHEN];
+    until(&mut remote, LIVING, "group_candidates", others).await;
+
+    ha.remove_state(BEDROOM);
+    let gone = |list: &Value| ids(list) == [KITCHEN];
+    until(&mut remote, LIVING, "group_candidates", gone).await;
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(ha.messages("subscribe_entities").len(), 1);
 }

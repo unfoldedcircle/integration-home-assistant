@@ -217,6 +217,8 @@ async fn a_removed_light_does_not_change_the_range_of_another() {
         called(&ha, "light.b").await.1["color_temp_kelvin"].clone()
     };
     ha.remove_state("light.a");
+    // No Remote uses it: that it is gone is read with the list.
+    available(&mut remote).await;
     let removed = remote.expect_event("entity_removed").await;
     removed.expect("the light is gone");
     assert_eq!(kelvin(&mut remote).await, 2840);

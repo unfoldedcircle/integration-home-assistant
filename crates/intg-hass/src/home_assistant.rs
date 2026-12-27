@@ -19,11 +19,10 @@ use ucr_integration::supervisor::{ConnectError, Link, RetryPolicy, Supervisor, S
 use ucr_integration::{Error, IntegrationHandle, Remotes, Text, Wanted};
 
 use crate::APP_VERSION;
-use crate::catalog::{Catalog, RemoteView};
-use crate::display::Display;
+use crate::catalog::{Catalog, First, Kept, Origin, RemoteView};
 use crate::entities::Commands;
 use crate::settings::{Access, ConnectionSettings, Reconnect, Settings, SettingsStore};
-use crate::voice::{Pipelines, Voice};
+use crate::voice::Voice;
 
 /// The identifier of the hub, for the log.
 const HUB: &str = "home-assistant";
@@ -101,6 +100,7 @@ impl HomeAssistant {
             usable: watch::Sender::new(0),
             options,
             series: Mutex::default(),
+            kept: Kept::default(),
             hub: hub.clone(),
             voice: Voice::new(commands.clone(), assistant),
             commands,
@@ -222,10 +222,6 @@ struct Series {
     /// Knows whether no Remote needed the connection for a moment since the series began. That can
     /// happen between two attempts, when nothing of the driver runs.
     wanted: Wanted,
-    /// How the sensors are displayed, if it was read in this series.
-    display: Display,
-    /// The Assist pipelines that were read last.
-    pipelines: Pipelines,
 }
 
 impl Series {
@@ -258,6 +254,9 @@ struct Connector {
     /// The series that goes on with the next attempt. None while an attempt runs, so that a series
     /// ends with an attempt the SDK gives up.
     series: Mutex<Option<Series>>,
+    /// The display information and the Assist pipelines that were read last. They outlive a series:
+    /// the connection after a standby converts the first states with them.
+    kept: Kept,
     hub: HubHandle,
     commands: Commands,
     voice: Voice,
@@ -286,8 +285,6 @@ impl Connector {
             current,
             attempts: 0,
             since: Instant::now(),
-            display: Display::default(),
-            pipelines: Pipelines::default(),
         });
         let result = self.connection(&link, &mut series).await;
         if let Err(ConnectError::Unreachable(_)) = result {
@@ -303,8 +300,6 @@ impl Connector {
             access,
             attempts,
             since,
-            display,
-            pipelines,
             ..
         } = series;
         if !access.is_complete() {
@@ -326,13 +321,17 @@ impl Connector {
             error!(%error, "cannot connect to Home Assistant with these settings");
             ConnectError::Unreachable(error.to_string())
         })?;
+        let origin = Origin {
+            settings: current.number,
+            url: access.url.clone(),
+        };
         let mut catalog = Catalog::new(
             self.hub.clone(),
             self.commands.clone(),
             self.voice.clone(),
             client.clone(),
             remote.clone(),
-            (display, pipelines),
+            (&self.kept, origin),
         );
         let (refresh, mut refreshes) = mpsc::channel(MAX_REFRESHES_WAITING);
         let lent = Lent(self);
@@ -362,7 +361,7 @@ impl Connector {
                 Some((what, done)) = refreshes.recv() => {
                     // A change of the Remotes before this request can still be waiting above.
                     catalog.remote_changed(self.remote(&remotes)).await?;
-                    catalog.refresh(what, done);
+                    catalog.refresh(what, done).await?;
                     continue;
                 }
                 step = catalog.step() => {
@@ -400,7 +399,21 @@ impl Connector {
                     return Err(ConnectError::Unreachable(reason));
                 }
                 Some(Event::ComponentFound) => catalog.start(true),
+                Some(Event::FirstStates {
+                    revision,
+                    states,
+                    missing,
+                    whole,
+                }) => {
+                    let first = First {
+                        states,
+                        missing,
+                        whole,
+                    };
+                    catalog.first_states(revision, first).await?;
+                }
                 Some(Event::States { key, states }) => catalog.states(key, states).await?,
+                // The first states of a subscription have no time: only a change teaches the clock.
                 Some(Event::StateChanged { entity, time_fired }) => {
                     if let Some(fired) = time_fired {
                         self.commands.learn_clock(fired);
@@ -409,9 +422,8 @@ impl Connector {
                 }
                 Some(Event::Removed { entity_id }) => catalog.removed(&entity_id).await?,
                 Some(Event::ComponentEntities(states)) => catalog.chosen(&states).await?,
-                // A replaced request for states is one the catalog has replaced itself. It reads the
-                // states with a request of its own so far, and not from the subscription.
-                Some(Event::StatesReplaced { .. } | Event::FirstStates { .. }) => {}
+                // A replaced request for states is one the catalog has replaced itself.
+                Some(Event::StatesReplaced { .. }) => {}
                 Some(Event::Subscription { key, what }) => {
                     if !catalog.followed(key, &what).await? {
                         self.voice.update(key, what);

@@ -307,6 +307,11 @@ async fn found_during(request: &str) {
     ha.hold(request);
     let driver = Driver::start(&ha).await;
     let mut remote = named_remote(&driver, None).await;
+    if request == "get_states" {
+        // Without the component, all states are read for a request for the available entities.
+        let asked = remote.send_request("get_available_entities", None).await;
+        asked.expect("sent");
+    }
     ha.expect_message(request).await;
     ha.set_component(true);
     ha.load_component("unfoldedcircle");

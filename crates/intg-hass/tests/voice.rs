@@ -7,7 +7,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{Driver, QUIET, SWITCH, available, available_ids, event, states};
+use common::{Driver, QUIET, SWITCH, available, available_ids, event, heard, states, subscribe};
 use fake_ha::{Activity, Answer, FakeHa, Pipeline, Run, Stage, VoiceScript};
 use serde_json::{Value, json};
 use ucr_integration_testing::TestRemote;
@@ -155,6 +155,47 @@ async fn the_component_does_not_decide_on_the_voice_assistant() {
     driver.usable().await;
     let ids = available_ids(&mut remote).await;
     assert!(ids.contains(&"assist".to_owned()), "{ids:?}");
+}
+
+/// It is no entity of Home Assistant, which would refuse a subscription that names it.
+#[tokio::test]
+async fn a_used_voice_assistant_is_not_named_to_home_assistant_and_stays_offered() {
+    let ha = home().await;
+    let (_driver, mut remote) = ready(&ha).await;
+    subscribe(&mut remote, &["assist", SWITCH, "switch.gone"]).await;
+    let expected = [("assist", "ON"), (SWITCH, "OFF")];
+    let expected = expected.map(|(id, state)| (id.to_owned(), state.to_owned()));
+    assert_eq!(states(&mut remote).await, expected);
+    let followed = ha.expect_message("subscribe_entities").await;
+    assert_eq!(followed["entity_ids"], json!([SWITCH, "switch.gone"]));
+    // What it was told about the first list.
+    heard(&mut remote, QUIET).await;
+
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    event(&mut remote, "exit_standby").await;
+    assert_eq!(states(&mut remote).await, expected);
+    assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
+    listening(&mut remote, 8, json!({})).await;
+}
+
+#[tokio::test]
+async fn a_voice_assistant_that_is_used_alone_stays_and_nothing_is_followed() {
+    let ha = home().await;
+    let (_driver, mut remote) = ready(&ha).await;
+    subscribe(&mut remote, &["assist"]).await;
+    let expected = [("assist".to_owned(), "ON".to_owned())];
+    assert_eq!(states(&mut remote).await, expected);
+    // What it was told about the first list.
+    heard(&mut remote, QUIET).await;
+
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    event(&mut remote, "exit_standby").await;
+    assert_eq!(states(&mut remote).await, expected);
+    assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
+    assert_eq!(ha.messages("subscribe_entities"), Vec::<Value>::new());
+    assert_eq!(available_ids(&mut remote).await, ["assist", SWITCH]);
 }
 
 // A session

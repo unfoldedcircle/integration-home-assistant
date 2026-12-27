@@ -119,25 +119,27 @@ async fn the_display_list_is_read_before_the_states_and_for_each_request() {
     let driver = Driver::start(&ha).await;
     let mut remote = driver.remote().await;
     assert_eq!(options(&mut remote, ENERGY).await, json!({"decimals": 2}));
-    assert_eq!(order(&ha, &[LIST, "get_states"])[..2], [LIST, "get_states"]);
-    // Every change of a state has been reported: they are not read again.
-    let states = ha.messages("get_states").len();
-    let lists = ha.messages(LIST).len();
+    // Once for the connection and this request, which waited for it.
+    assert_eq!(order(&ha, &[LIST, "get_states"]), [LIST, "get_states"]);
+    // An entity no Remote uses is not reported: all states are read for each of these requests.
     available(&mut remote).await;
-    assert_eq!(ha.messages(LIST).len(), lists + 1);
-    assert_eq!(ha.messages("get_states").len(), states);
+    let both = [LIST, "get_states"];
+    assert_eq!(order(&ha, &both), [LIST, "get_states", LIST, "get_states"]);
 
     // A precision alone makes a sensor numeric, so its value changes as well.
     ha.set_state("sensor.plain", "1.50", json!({}));
     subscribe(&mut remote, &["sensor.plain"]).await;
     assert_eq!(value(&mut remote, "sensor.plain").await, "1.50");
     ha.register(&RegistryEntry::new("sensor.plain", "test").precision(1));
-    assert_eq!(value(&mut remote, "sensor.plain").await, json!(1.5));
+    // The entity states do not wait for the display list, and do not read it.
+    assert_eq!(value(&mut remote, "sensor.plain").await, "1.50");
+    assert_eq!(order(&ha, &both).len(), 4);
     assert_eq!(
         options(&mut remote, "sensor.plain").await,
         json!({"decimals": 1})
     );
-    assert_eq!(ha.messages("get_states").len(), states + 1);
+    assert_eq!(value(&mut remote, "sensor.plain").await, json!(1.5));
+    assert_eq!(order(&ha, &both).len(), 6);
 }
 
 #[tokio::test]
@@ -181,6 +183,9 @@ async fn the_first_list_has_the_language_the_remote_tells_meanwhile() {
     ha.hold("get_states");
     let driver = Driver::start(&ha).await;
     let mut remote = named_remote(&driver, None).await;
+    // All states are read for a request for the available entities.
+    let asked = remote.send_request("get_available_entities", None).await;
+    asked.expect("sent");
     ha.expect_message("get_states").await;
     assert_eq!(languages(&ha), ["en"]);
     tell_in(&mut remote, "remote-a", "de_DE").await;
@@ -265,9 +270,10 @@ async fn without_the_display_list_and_the_pipelines_a_remote_gets_the_states_in_
     // Only the request reads this change.
     ha.set_state(PRINTER, "", json!({"device_class": "enum"}));
     tokio::time::sleep(QUIET).await;
+    // The states do not wait for the display list.
     let asked = Instant::now();
     assert_eq!(value(&mut remote, PRINTER).await, "");
-    assert!(after_the_limit(asked));
+    assert!(asked.elapsed() < Duration::from_secs(2));
 }
 
 #[tokio::test]
@@ -305,7 +311,7 @@ async fn the_language_is_the_one_of_the_remote_that_is_named() {
 }
 
 #[tokio::test]
-async fn the_display_information_stays_until_a_standby() {
+async fn the_display_information_stays_over_a_standby_and_until_other_settings() {
     let ha = home_assistant().await;
     let driver = Driver::start(&ha).await;
     let mut remote = driver.remote().await;
@@ -315,7 +321,7 @@ async fn the_display_information_stays_until_a_standby() {
 
     ha.skip_record();
     ha.drop_connections();
-    ha.expect_message("get_states").await;
+    ha.expect_client().await;
     assert_eq!(options(&mut remote, ENERGY).await, json!({"decimals": 2}));
 
     event(&mut remote, "enter_standby").await;
@@ -324,11 +330,110 @@ async fn the_display_information_stays_until_a_standby() {
     })
     .await;
     event(&mut remote, "exit_standby").await;
-    ha.expect_message("get_states").await;
+    ha.expect_client().await;
+    assert_eq!(options(&mut remote, ENERGY).await, json!({"decimals": 2}));
+
+    // Other settings can be those of another Home Assistant.
+    let settings = driver.home_assistant.settings();
+    let changed = driver.home_assistant.change(settings).await;
+    changed.expect("stored");
+    ha.expect_client().await;
     // The answer is on its way to the driver.
     let gone = async { while options(&mut remote, ENERGY).await != Value::Null {} };
     let gone = tokio::time::timeout(Duration::from_secs(5), gone).await;
     gone.expect("no precision any more");
+}
+
+/// A sensor without a unit, whose value is a number only with a precision.
+const PLAIN: &str = "sensor.plain";
+
+#[tokio::test]
+async fn first_states_that_wait_for_the_display_list_are_given_with_what_changed_meanwhile() {
+    let ha = home_assistant().await;
+    ha.set_state(PLAIN, "1.50", json!({}));
+    ha.register(&RegistryEntry::new(PLAIN, "test").precision(1));
+    ha.hold(LIST);
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    subscribe(&mut remote, &[PLAIN, ENERGY]).await;
+    let request = remote.send_request("get_entity_states", None).await;
+    let request = request.expect("sent");
+    ha.expect_message(LIST).await;
+    ha.expect_message("subscribe_entities").await;
+    // Home Assistant has sent the first states, which wait. Then one changes, and one is removed.
+    ha.set_state(PLAIN, "2.50", json!({}));
+    ha.remove_state(ENERGY);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    ha.release(LIST);
+    let answer = remote.expect_response(request).await.expect("an answer");
+    let states = answer["msg_data"].as_array().expect("a list");
+    assert_eq!(states.len(), 1, "{answer}");
+    assert_eq!(states[0]["attributes"]["value"], json!(2.5), "{answer}");
+    assert_eq!(ha.messages(LIST).len(), 1);
+}
+
+#[tokio::test]
+async fn after_a_wake_up_the_states_do_not_wait_for_the_display_list_which_is_read_once() {
+    let ha = home_assistant().await;
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[PRINTER]).await;
+    assert_eq!(value(&mut remote, PRINTER).await, "idle");
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    ha.set_state(PRINTER, "printing", json!({"device_class": "enum"}));
+
+    ha.hold(LIST);
+    ha.skip_record();
+    let both = [LIST, "get_states"];
+    let before = order(&ha, &both).len();
+    event(&mut remote, "exit_standby").await;
+    assert_eq!(value(&mut remote, PRINTER).await, "printing");
+    // It is read again in the background, for the connection.
+    ha.expect_message(LIST).await;
+
+    // A request for the available entities takes the reading that is on its way.
+    let request = remote.send_request("get_available_entities", None).await;
+    let request = request.expect("sent");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(order(&ha, &both)[before..], [LIST]);
+    ha.release(LIST);
+    let answer = remote.expect_response(request).await.expect("an answer");
+    assert_eq!(answer["code"], 200, "{answer}");
+    assert_eq!(order(&ha, &both)[before..], [LIST, "get_states"]);
+}
+
+#[tokio::test]
+async fn a_precision_that_changed_during_a_standby_is_told_once_the_display_list_is_read() {
+    let ha = home_assistant().await;
+    ha.set_state(PLAIN, "1.50", json!({}));
+    let driver = Driver::start(&ha).await;
+    let mut remote = driver.remote().await;
+    available(&mut remote).await;
+    subscribe(&mut remote, &[PLAIN]).await;
+    assert_eq!(value(&mut remote, PLAIN).await, "1.50");
+    // What it was told about the first list.
+    heard(&mut remote, QUIET).await;
+    event(&mut remote, "enter_standby").await;
+    ha.expect_end().await;
+    ha.register(&RegistryEntry::new(PLAIN, "test").precision(1));
+
+    ha.hold(LIST);
+    let subscriptions = ha.messages("subscribe_entities").len();
+    event(&mut remote, "exit_standby").await;
+    // With what was read on the connection before.
+    assert_eq!(value(&mut remote, PLAIN).await, "1.50");
+    ha.release(LIST);
+    let told = remote.expect_event("entity_available").await;
+    let told = told.expect("the definition");
+    assert_eq!(told["msg_data"]["entity_id"], PLAIN);
+    assert_eq!(told["msg_data"]["options"], json!({"decimals": 1}));
+    assert_eq!(value(&mut remote, PLAIN).await, json!(1.5));
+    // The subscription of the connection, and once more for the display list that is not the same.
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(ha.messages("subscribe_entities").len(), subscriptions + 2);
+    assert_eq!(ha.messages("get_states").len(), 1);
 }
 
 #[tokio::test]
@@ -344,11 +449,14 @@ async fn a_text_that_is_cleared_is_told_with_the_next_request() {
     // What it was told about the first list.
     heard(&mut remote, QUIET).await;
     let states = ha.messages("get_states").len();
+    let subscriptions = ha.messages("subscribe_entities").len();
     ha.set_state(message, "", json!({}));
     assert_eq!(heard(&mut remote, QUIET).await, [""; 0]);
     assert_eq!(value(&mut remote, message).await, "");
     assert_eq!(value(&mut remote, message).await, "");
-    assert_eq!(ha.messages("get_states").len(), states + 1);
+    // The subscription is sent again once, and has the states of now.
+    assert_eq!(ha.messages("subscribe_entities").len(), subscriptions + 1);
+    assert_eq!(ha.messages("get_states").len(), states);
 }
 
 async fn send(remote: &mut TestRemote, id: &str, cmd: &str, params: Value) -> Value {
@@ -513,6 +621,8 @@ async fn a_new_range_is_told_and_used_at_once() {
     let driver = Driver::start(&ha).await;
     let mut remote = named_remote(&driver, Some("remote-a")).await;
     available(&mut remote).await;
+    // Home Assistant reports the changes of an entity a Remote uses.
+    subscribe(&mut remote, &[VOLUME]).await;
     // What it was told about the first list.
     heard(&mut remote, QUIET).await;
     ha.set_state(VOLUME, "50", json!({"min": 0, "max": 200, "step": 1}));

@@ -8,7 +8,8 @@ mod common;
 use std::time::Duration;
 
 use common::{
-    Driver, QUIET, SWITCH, TOKEN, available, changed, count, event, refused, subscribe, switch_on,
+    Driver, QUIET, SWITCH, TOKEN, available, changed, count, event, refused, states, subscribe,
+    switch_on,
 };
 use fake_ha::{Activity, Answer, End, FakeHa};
 use intg_hass::settings::ConnectionSettings;
@@ -26,7 +27,13 @@ async fn the_driver_connects_when_a_remote_does_and_not_before() {
     let mut remote = driver.remote().await;
     driver.usable().await;
 
-    assert_eq!(ha.messages("subscribe_events").len(), 2);
+    // The Remote uses no entity: nothing is followed but the loading of the component.
+    let loading = ha.expect_message("subscribe_events").await;
+    assert_eq!(loading["event_type"], "component_loaded");
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(ha.messages("subscribe_events").len(), 1);
+    assert_eq!(ha.messages("subscribe_entities"), Vec::<Value>::new());
+    assert_eq!(ha.messages("get_states"), Vec::<Value>::new());
     // The state is the one of the driver, whatever the connection does.
     ha.refuse_connections(true);
     ha.drop_connections();
@@ -297,11 +304,19 @@ async fn a_message_above_the_limit_ends_the_connection_and_the_driver_connects_a
 #[tokio::test]
 async fn a_refused_subscription_is_tried_again() {
     let ha = FakeHa::start().await;
-    ha.answer_once("subscribe_events", Answer::error("unknown_error", "no"));
+    ha.set_state(SWITCH, "off", json!({}));
+    ha.answer_once("subscribe_entities", Answer::error("unknown_error", "no"));
     let driver = Driver::start(&ha).await;
-    let _remote = driver.remote().await;
+    let mut remote = driver.remote().await;
+    // The connection is usable before the subscription: it is refused afterwards.
+    driver.usable().await;
+    subscribe(&mut remote, &[SWITCH]).await;
+    assert_eq!(ha.expect_end().await, End::ByClient(Some(1007)));
+    ha.expect_message("subscribe_entities").await;
+    ha.expect_message("subscribe_entities").await;
     driver.usable().await;
     assert_eq!(count(&ha, &Activity::Authenticated), 2);
+    assert_eq!(states(&mut remote).await, [(SWITCH.into(), "OFF".into())]);
 }
 
 #[tokio::test]
