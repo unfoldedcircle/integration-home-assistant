@@ -3,7 +3,7 @@
 ## Why
 
 The driver on the SDK offers the entities that are switched and set (M6, M7a). This change (M7b of the
-[migration plan](../../../docs/sdk-migration/PLAN.md)) adds those with a value: sensors, binary sensors and numbers. They need more than
+[migration plan](../../../../docs/sdk-migration/PLAN.md)) adds those with a value: sensors, binary sensors and numbers. They need more than
 the state of Home Assistant: how a value is displayed, its translation, and for a number the value that is expected after a command.
 
 ## What Changes

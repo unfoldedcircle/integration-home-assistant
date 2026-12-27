@@ -25,7 +25,7 @@ At the end of each group: the verification lines of `openspec/config.yaml`.
 
 ## 5. Device checks (maintainers, with a Remote)
 
-- [ ] 5.1 The device checks that were left for M7d: `entities-basic` group 3, `entities-values` group 5, `remote-entity` group 3.
+- [ ] 5.1 The device checks that were left for M7d: `entities-basic` group 3, `entities-values` group 5 (tracked in `docs/sdk-migration/DEVICE-CHECKS.md`), `remote-entity` group 3.
 - [ ] 5.2 A player: the position while playing, after a pause and after a standby, the image, volume and source, and switched off and on.
 - [ ] 5.3 Browsing and searching, also in a media source, and playing what was found, also an item that Home Assistant gives with an empty type (MP-5).
 - [ ] 5.4 A player whose features change while it is shown and while an activity uses it (MP-1).

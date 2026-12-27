@@ -177,5 +177,6 @@ requests it gets; the connection tests of `ha-client`. Device checks on a Remote
 None that blocks the plan. To confirm by the maintainers before the implementation, where not decided yet:
 
 - **FU-1, the shape of the SDK addition.** The two items above are what the driver needs. Their names and whether they are one call belong to the SDK.
-- **FU-2, display information in the background (D5).** It changes when a new precision shows after a standby: a moment after the states, instead of with them.
+- **FU-2, display information in the background (D5).** It changes when a new precision shows after a standby: a moment after the states, instead of with them. Confirmed by
+  the maintainer on 2026-12-27.
 - **FU-3, connected after `auth_ok` (D8).** Decided by the maintainer on 2026-12-27.
