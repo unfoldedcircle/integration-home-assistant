@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use serde_json::json;
-use time::format_description::well_known::Rfc3339;
 
 use super::*;
 
@@ -25,8 +24,17 @@ fn states(entities: impl IntoIterator<Item = EntityState>) -> ShortEvent {
         time_fired: None,
     });
     ShortEvent {
+        first: false,
         changed: changed.collect(),
         removed: Vec::new(),
+    }
+}
+
+/// The same as the first states of a subscription.
+fn first_states(entities: impl IntoIterator<Item = EntityState>) -> ShortEvent {
+    ShortEvent {
+        first: true,
+        ..states(entities)
     }
 }
 
@@ -49,7 +57,7 @@ fn the_first_event_has_the_states_without_a_time() {
             "s": "on", "a": {"brightness": 128}, "c": "2", "lc": 1.5, "lu": 2.5,
         },
     }}));
-    let expected = states([
+    let expected = first_states([
         entity("light.kitchen", "on", json!({"brightness": 128})),
         entity("switch.desk_lamp", "off", json!({})),
     ]);
@@ -97,6 +105,7 @@ fn a_removed_entity_is_forgotten() {
     let mut known = playing();
     let gone = known.take(&json!({"r": ["media_player.a"]}));
     let expected = ShortEvent {
+        first: false,
         changed: Vec::new(),
         removed: vec!["media_player.a".into()],
     };
@@ -115,19 +124,26 @@ fn a_change_of_an_entity_that_is_not_known_is_ignored() {
 }
 
 /// The time of a change with these members in `+`.
-fn time_of_change(new: Value) -> Option<String> {
+fn time_of_change(new: Value) -> Option<OffsetDateTime> {
     let event = json!({"c": {"media_player.a": {"+": new}}});
     let mut change = playing().take(&event);
-    let time = change.changed.pop().expect("a change").time_fired;
-    time.map(|time| time.format(&Rfc3339).expect("a time"))
+    change.changed.pop().expect("a change").time_fired
+}
+
+fn nanoseconds(since_1970: i128) -> Option<OffsetDateTime> {
+    Some(OffsetDateTime::from_unix_timestamp_nanos(since_1970).expect("a time"))
 }
 
 #[test]
 fn the_time_of_a_change_is_the_last_update_or_else_the_last_change() {
-    let time = |new| time_of_change(new).expect("a time");
-    assert!(time(json!({"lu": 1798366896.63952})).starts_with("2026-12-27T10:21:36.639"));
-    assert_eq!(time(json!({"lc": 1.5})), "1970-01-01T00:00:01.5Z");
-    assert_eq!(time(json!({"lc": 1.5, "lu": 2})), "1970-01-01T00:00:02Z");
+    let update = time_of_change(json!({"lu": 1798366896.63952})).expect("a time");
+    assert_eq!(update.unix_timestamp_nanos() / 1_000_000, 1_798_366_896_639);
+    assert_eq!(
+        time_of_change(json!({"lc": 1.5})),
+        nanoseconds(1_500_000_000)
+    );
+    let both = json!({"lc": 1.5, "lu": 2});
+    assert_eq!(time_of_change(both), nanoseconds(2_000_000_000));
     assert_eq!(time_of_change(json!({"s": "idle"})), None);
 }
 
@@ -144,7 +160,54 @@ fn a_time_that_is_none_is_left_out() {
     ] {
         assert_eq!(time_of_change(json!({"lu": odd})), None, "{odd}");
         assert_eq!(time_of_change(json!({"lc": odd})), None, "{odd}");
+        // The other one counts then.
+        let time = time_of_change(json!({"lu": odd, "lc": 1.5}));
+        assert_eq!(time, nanoseconds(1_500_000_000), "{odd}");
     }
+}
+
+#[test]
+fn the_first_states_are_those_of_the_first_event_with_an_object_of_states() {
+    let mut known = ShortStates::default();
+    // What is not understood does not count.
+    for odd in [
+        json!(null),
+        json!({}),
+        json!({"a": []}),
+        json!({"a": null, "r": ["light.a"]}),
+        json!({"c": {"light.a": {"+": {"s": "on"}}}}),
+    ] {
+        assert!(!known.take(&odd).first, "{odd}");
+    }
+    assert!(known.take(&json!({"a": {"light.a": {"s": "on"}}})).first);
+    assert!(!known.take(&json!({"a": {"light.b": {"s": "on"}}})).first);
+    assert!(!known.take(&json!({"a": {}})).first);
+}
+
+#[test]
+fn the_first_states_can_have_none_of_the_named_entities() {
+    let mut known = ShortStates::default();
+    assert_eq!(known.take(&json!({"a": {}})), first_states([]));
+    assert!(!known.knows("light.a"));
+    let added = known.take(&json!({"a": {"light.a": {"s": "on", "a": {}}}}));
+    assert_eq!(added, states([entity("light.a", "on", json!({}))]));
+}
+
+#[test]
+fn an_entry_that_is_no_object_is_left_out() {
+    let mut known = ShortStates::default();
+    let first = known.take(&json!({"a": {
+        "light.a": 5, "light.b": null, "light.c": [], "light.d": "on", "light.e": {},
+    }}));
+    assert_eq!(first, first_states([entity("light.e", "", json!({}))]));
+    for id in ["light.a", "light.b", "light.c", "light.d"] {
+        assert!(!known.knows(id), "{id}");
+    }
+    // The last state of a known one stays.
+    let mut known = playing();
+    let added = known.take(&json!({"a": {"media_player.a": "off"}}));
+    assert_eq!(added, ShortEvent::default());
+    assert!(known.knows("media_player.a"));
 }
 
 #[test]

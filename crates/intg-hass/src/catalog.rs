@@ -587,7 +587,9 @@ impl<'a> Catalog<'a> {
                 warn!(%error, "the media players no Remote uses are not known for groups");
             }
             Update::Event(event) => {
-                let ShortEvent { changed, removed } = following.states.take(event);
+                let ShortEvent {
+                    changed, removed, ..
+                } = following.states.take(event);
                 let states: Vec<_> = changed.into_iter().map(|change| change.entity).collect();
                 self.commands.learn_players(&states);
                 if !removed.is_empty() {
@@ -630,7 +632,6 @@ fn ended(error: RequestError) -> Result<(), ConnectError> {
 
 #[cfg(test)]
 mod tests {
-
     use super::*;
 
     fn view(name: &str, used: &[&str], everything: bool) -> RemoteView {

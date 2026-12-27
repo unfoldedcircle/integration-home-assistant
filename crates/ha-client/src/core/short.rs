@@ -20,6 +20,8 @@ use super::EntityState;
 #[derive(Debug, Default)]
 pub struct ShortStates {
     known: HashMap<String, EntityState>,
+    /// The first states have come.
+    started: bool,
 }
 
 /// What one event has told.
@@ -27,6 +29,9 @@ pub struct ShortStates {
 /// The `Debug` output shows what the user has at home: do not log it.
 #[derive(Debug, Default, PartialEq)]
 pub struct ShortEvent {
+    /// These are the first states of the subscription: true for its first event whose `a` is an
+    /// object. An empty one counts, then Home Assistant has none of the named entities.
+    pub first: bool,
     /// The entities that were added or have changed, ordered by their identifiers.
     pub changed: Vec<ShortChange>,
     /// The identifiers of the entities that are gone.
@@ -44,19 +49,29 @@ pub struct ShortChange {
 }
 
 impl ShortStates {
-    /// Whether the state of this entity is known. After the first event of a subscription, a named
-    /// entity that is not is one that Home Assistant does not have.
+    /// Whether the state of this entity is known. That a named entity is not means something only
+    /// from the event with [`ShortEvent::first`] on: then Home Assistant does not have it. Before,
+    /// no entity is known.
     pub fn knows(&self, entity_id: &str) -> bool {
         self.known.contains_key(entity_id)
     }
 
-    /// Takes an event of the subscription. What is not understood says nothing, and so does a
-    /// change of an entity that is not known.
+    /// Takes an event of the subscription. What is not understood says nothing:
+    ///
+    /// - an entry of `a` that is no object, and an identifier without a dot in `a` or `r`,
+    /// - a change in `c` of an entity that is not known.
+    ///
+    /// Of an entry of `a` that is an object, a state that is no text is empty, and attributes that
+    /// are no object are none. A change in `c` that has nothing understood reports the entity as it
+    /// was.
     pub fn take(&mut self, event: &Value) -> ShortEvent {
         // The identifiers of what was added or changed, with the time of the change.
         let mut touched = BTreeMap::new();
-        for (id, state) in event["a"].as_object().into_iter().flatten() {
-            if !id.contains('.') {
+        let added = event["a"].as_object();
+        let first = !self.started && added.is_some();
+        self.started |= first;
+        for (id, state) in added.into_iter().flatten() {
+            if !id.contains('.') || !state.is_object() {
                 continue;
             }
             let new = EntityState {
@@ -80,9 +95,9 @@ impl ShortStates {
             for name in gone["a"].as_array().into_iter().flatten() {
                 entity.attributes.remove(name.as_str().unwrap_or_default());
             }
-            // The last update is sent only if it is not also the last change of the state.
-            let time = new.get("lu").or_else(|| new.get("lc"));
-            touched.insert(id, time.and_then(time_of));
+            // The last update, which is left out if it is also the last change of the state.
+            let time = |name| new.get(name).and_then(time_of);
+            touched.insert(id, time("lu").or_else(|| time("lc")));
         }
         let changed = touched.into_iter().filter_map(|(id, time_fired)| {
             let entity = self.known.get(id)?.clone();
@@ -97,7 +112,11 @@ impl ShortStates {
         for id in &removed {
             self.known.remove(id);
         }
-        ShortEvent { changed, removed }
+        ShortEvent {
+            first,
+            changed,
+            removed,
+        }
     }
 }
 
