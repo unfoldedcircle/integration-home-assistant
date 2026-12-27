@@ -32,8 +32,8 @@ precisions it read before, and with none if it has read none since it was starte
 When a Remote answers with another language while the driver is connected to Home Assistant, the
 driver SHALL read the display list and the translations again in the new language. Values it
 reports after that SHALL be in the new language. It SHALL NOT report the values of the sensors
-again because of the change. Without the Home Assistant component, the answer to the next request of a Remote for
-entities or their states SHALL have every value in the new language.
+again because of the change. Without the Home Assistant component, once the translations are read, the answer to the
+next request of a Remote for entities or their states SHALL have every value in the new language.
 
 #### Scenario: Language changed on the Remote
 

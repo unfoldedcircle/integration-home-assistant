@@ -167,7 +167,7 @@ Home Assistant Assist voice commands are supported with Remote Two/3 firmware re
   version, see [supported entities](#supported-home-assistant-entities).
 - Very large Home Assistant setups require either to increase the message size or use the 3rd party HACS component.  
   Without the component, the list of available entities is read from Home Assistant in one message. This happens when
-  the list is requested, for example in the web configurator, and no longer with each connection.\
+  the list is requested, for example in the web configurator, and no longer with each connection.  
   How to increase the message size:
   1. Start the Home Assistant integration setup in the web-configurator.
   2. Select the *Configure enhanced options* checkbox in the first screen and press *Next.*
