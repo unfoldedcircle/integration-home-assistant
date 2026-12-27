@@ -90,6 +90,16 @@ _Changes in the next release_
   the host the integration is running on. The media position shown on the Remote is no longer off by the difference
   of the two clocks. The clock difference is learned from the Home Assistant events; until the first event arrives,
   the timestamp is passed on as before.
+- **Breaking change**: without the Unfolded Circle component, Home Assistant 2022.4 or newer is required. With an older
+  one the connection ends with an error in the log that names the version.
+- Without the Unfolded Circle component:
+  - The driver only gets the changes of the entities the Remotes use, and reads only these after a standby, instead of
+    all entities of Home Assistant. The states are there faster after a wake-up, and this no longer depends on the size
+    of the installation.
+  - All entities are read when the list of available entities is requested, for example in the web configurator.
+  - A new or removed entity that no Remote uses shows with the next reload of the available entities, not at once.
+  - A changed display precision can show a moment after the states of a wake-up.
+- A command that wakes the Remote is sent as soon as Home Assistant has accepted the access token.
 
 ---
 
