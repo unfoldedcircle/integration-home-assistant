@@ -700,20 +700,16 @@ impl Groups {
 }
 
 impl Volume {
-    /// The level of each member: in proportion towards 100 above the reference, and towards 0 below.
+    /// The level of each member: its reference times the factor that brings the loudest member to
+    /// the level of the group. From 0 there is no factor, and all members get that level.
     fn wanted(&self) -> BTreeMap<String, u8> {
         let base = f64::from(self.reference.values().copied().max().unwrap_or_default());
         let level = f64::from(self.level);
         let wanted = |own: u8| {
-            let own = f64::from(own);
-            let wanted = if level >= base {
-                if base >= 100.0 {
-                    own
-                } else {
-                    own + (100.0 - own) * (level - base) / (100.0 - base)
-                }
+            let wanted = if base > 0.0 {
+                f64::from(own) * level / base
             } else {
-                own * level / base
+                level
             };
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let wanted = wanted.round().clamp(0.0, 100.0) as u8;

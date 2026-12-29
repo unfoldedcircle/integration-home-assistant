@@ -402,12 +402,17 @@ fn a_change_keeps_the_balance() {
         (20.0, 10.0)
     );
     assert_eq!(
-        change(&mut grouped(0.4, 0.2), Level::Set(70), now),
-        (70.0, 60.0)
+        change(&mut grouped(0.4, 0.2), Level::Set(80), now),
+        (80.0, 40.0)
     );
     assert_eq!(
         change(&mut grouped(0.4, 0.2), Level::Set(100), now),
-        (100.0, 100.0)
+        (100.0, 50.0)
+    );
+    // A silent member stays silent, as long as another one is not.
+    assert_eq!(
+        change(&mut grouped(0.4, 0.0), Level::Set(80), now),
+        (80.0, 0.0)
     );
     assert_eq!(
         change(&mut grouped(0.0, 0.0), Level::Set(30), now),
@@ -427,7 +432,7 @@ fn the_balance_comes_back_from_both_ends() {
         (4, (4.0, 2.0)),
         (8, (8.0, 4.0)),
         (0, (0.0, 0.0)),
-        (100, (100.0, 100.0)),
+        (100, (100.0, 50.0)),
         (8, (8.0, 4.0)),
     ] {
         assert_eq!(change(&mut groups, Level::Set(level), now), expected);
